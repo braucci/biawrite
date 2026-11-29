@@ -190,7 +190,7 @@
 
   /* ------------------------------------------------------------ giudizio di un giorno rispetto alle soglie */
   function giudizio(g) {
-    const tdee = modello.rif.tdee;
+    const tdee = g.tdee || modello.rif.tdee;              // il dispendio valido quel giorno
     if (g.kcal == null) return { k: 'vuoto', t: 'senza calorie' };
     if (g.stato === 'corso') return g.soglia && g.kcal > g.soglia ? { k: 'oltre', t: 'in corso, già oltre la soglia' } : { k: 'corso', t: 'in corso' };
     if (tdee && g.kcal > tdee) return { k: 'surplus', t: 'oltre il dispendio' };
@@ -211,7 +211,8 @@
     const bw = Math.max(2, Math.min(24, slot - 2));
     const per = new Map(gg.map(g => [g.data, g]));
     const vis = gg.filter(g => g.data >= da && g.kcal != null);
-    const tetto = Math.max(r.tdee || 0, ...vis.map(g => g.soglia || 0), ...vis.map(g => g.kcal), 500) * 1.08;
+    const dispendi = Array.from({ length: n }, (_, i) => D.tdeeAl(r, piu(da, i)));   // ricalcolato a ogni pesata
+    const tetto = Math.max(...dispendi.map(v => v || 0), ...vis.map(g => g.soglia || 0), ...vis.map(g => g.kcal), 500) * 1.08;
     const passo = tetto > 1600 ? 500 : 250;
     const yMax = Math.ceil(tetto / passo) * passo;
     const y = v => T + (H - T - B) * (1 - v / yMax);
@@ -221,7 +222,7 @@
     for (let v = 0; v <= yMax; v += passo) s += '<line class="gr" x1="' + L + '" x2="' + destra + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="as" x="' + (L - 7) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + n0(v) + '</text>';
     // colonna del giorno scelto
     if (sel >= da && sel <= ultimo) { const i = tra(da, sel); s += '<rect class="scelta" x="' + (x(i) - slot / 2) + '" y="' + T + '" width="' + slot + '" height="' + (H - T - B) + '" rx="3"/>'; }
-    // soglia (può cambiare nel tempo: linea a gradini) e dispendio
+    // soglia e dispendio: possono cambiare nel tempo, linee a gradini
     let soglia = r.target || null, pts = '';
     for (let i = 0; i < n; i++) {
       const g = per.get(piu(da, i));
@@ -230,7 +231,9 @@
     }
     const etich = [];
     if (pts) { s += '<path class="rif soglia" d="' + pts + '"/>'; etich.push({ y: y(soglia), t: stretto ? 'soglia' : 'soglia ' + n0(soglia) }); }
-    if (r.tdee) { s += '<line class="rif tdee" x1="' + L + '" x2="' + destra + '" y1="' + y(r.tdee) + '" y2="' + y(r.tdee) + '"/>'; etich.push({ y: y(r.tdee), t: stretto ? 'dispendio' : 'dispendio ' + n0(r.tdee) }); }
+    let tdee = null, ptsT = '';
+    dispendi.forEach((v, i) => { if (v) { tdee = v; ptsT += (ptsT ? ' L' : 'M') + (x(i) - slot / 2) + ' ' + y(v) + ' L' + (x(i) + slot / 2) + ' ' + y(v); } });
+    if (ptsT) { s += '<path class="rif tdee" d="' + ptsT + '"/>'; etich.push({ y: y(tdee), t: stretto ? 'dispendio' : 'dispendio ' + n0(tdee) }); }
     etich.sort((a, b) => a.y - b.y);
     if (etich.length === 2 && etich[1].y - etich[0].y < 14) etich[1].y = etich[0].y + 14;
     for (const e of etich) s += '<text class="et" x="' + (destra + 7) + '" y="' + (e.y + 4) + '">' + esc(e.t) + '</text>';
@@ -316,7 +319,7 @@
 
   /* ------------------------------------------------------------ lo strumento: calorie del giorno */
   function strumento(g) {
-    const r = modello.rif, soglia = g.soglia || r.target || 0, tdee = r.tdee && r.tdee > soglia ? r.tdee : null;
+    const r = modello.rif, soglia = g.soglia || r.target || 0, dg = g.tdee || r.tdee, tdee = dg && dg > soglia ? dg : null;
     const kcal = g.kcal || 0;
     const max = Math.ceil(Math.max(soglia * 1.45, (tdee || 0) * 1.12, kcal * 1.06, 500) / 100) * 100;
     const cx = 165, cy = 132, R = 104, sp = 13;
@@ -414,7 +417,7 @@
     s += '<div class="dz-g-macro">' + misuratore('Proteine', g.macro.p, r.proteine, 'g', g.stato === 'corso') + misuratore('Fibra', g.macro.f, r.fibra || [25, 30], 'g', g.stato === 'corso') + quote(g.macro) +
       (g.macro.parziale ? '<p class="dz-piccolo">Macronutrienti sommati dai pasti che li riportano.</p>' : '') + '</div></div>';
     const fatti = [];
-    if (g.deficit != null) fatti.push(['Bilancio stimato', (g.deficit >= 0 ? '−' : '+') + n0(Math.abs(g.deficit)) + ' kcal', g.deficit >= 0 ? 'deficit sul dispendio di ' + n0(r.tdee) : 'surplus sul dispendio di ' + n0(r.tdee)]);
+    if (g.deficit != null) fatti.push(['Bilancio stimato', (g.deficit >= 0 ? '−' : '+') + n0(Math.abs(g.deficit)) + ' kcal', (g.deficit >= 0 ? 'deficit' : 'surplus') + ' sul dispendio di ' + n0(g.tdee || r.tdee)]);
     if (g.passi != null) fatti.push(['Passi', n0(g.passi), '']);
     if (g.acqua != null) fatti.push(['Acqua dichiarata', '≥ ' + n1(g.acqua / 1000) + ' l', r.idratazione ? 'obiettivo ' + n1(r.idratazione) + ' l' : '']);
     if (g.peso != null) fatti.push(['Peso', n1(g.peso) + ' kg', '']);
@@ -444,7 +447,7 @@
     if (!o.chiusi) return '<p class="dz-piccolo">Gli indicatori compaiono quando almeno una giornata è chiusa: per ora il diario contiene solo la giornata in corso.</p>';
     const sotto = r.target != null ? r.target - o.mediaKcal : null;
     t.push(tessera('Media giornaliera', n0(o.mediaKcal), 'kcal', sotto == null ? '' : (sotto >= 0 ? n0(sotto) + ' sotto' : n0(-sotto) + ' sopra') + ' la soglia di ' + n0(r.target), sotto == null ? '' : sotto >= 0 ? 'ok' : 'sopra'));
-    if (o.mediaDeficit != null) t.push(tessera(o.mediaDeficit >= 0 ? 'Deficit medio' : 'Surplus medio', n0(Math.abs(o.mediaDeficit)), 'kcal al giorno', o.ritmoDeficit ? 'pari a circa ' + n1(o.ritmoDeficit) + ' kg a settimana' + (r.ritmo ? ' (piano: ' + n1(r.ritmo) + ')' : '') : 'sul dispendio di ' + n0(r.tdee), o.mediaDeficit >= 0 ? 'ok' : 'sopra'));
+    if (o.mediaDeficit != null) t.push(tessera(o.mediaDeficit >= 0 ? 'Deficit medio' : 'Surplus medio', n0(Math.abs(o.mediaDeficit)), 'kcal al giorno', o.ritmoDeficit ? 'pari a circa ' + n1(o.ritmoDeficit) + ' kg a settimana' + (r.ritmo ? ' (piano: ' + n1(r.ritmo) + ')' : '') : r.tdeeSerie && r.tdeeSerie.length > 1 ? 'sul dispendio stimato giorno per giorno' : 'sul dispendio di ' + n0(r.tdee), o.mediaDeficit >= 0 ? 'ok' : 'sopra'));
     if (o.kgTeorici != null) t.push(tessera('Deficit accumulato', n0(o.deficitCumulato), 'kcal', 'in teoria ' + (Math.abs(o.kgTeorici) < 0.95 ? n0(Math.abs(o.kgTeorici) * 1000) + ' g' : n1(Math.abs(o.kgTeorici)) + ' kg') + ' di grasso ' + (o.kgTeorici >= 0 ? 'in meno' : 'in più')));
     t.push(tessera('Giorni entro la soglia', o.sottoSoglia + ' su ' + o.chiusi, '', o.serie > 1 ? 'gli ultimi ' + o.serie + ' di fila' : o.serie === 1 ? 'l\'ultimo sì' : 'l\'ultimo no', o.sottoSoglia === o.chiusi ? 'ok' : ''));
     if (o.mediaP != null) { const p = r.proteine; t.push(tessera('Proteine medie', n1(o.mediaP), 'g al giorno', p ? (o.mediaP < p[0] ? '▼ sotto il minimo di ' + p[0] + ' g' : o.mediaP > p[1] ? '▲ oltre ' + p[1] + ' g' : '✓ nell\'intervallo ' + p[0] + '–' + p[1] + ' g') : '', p ? (o.mediaP < p[0] ? 'sotto' : 'ok') : '')); }

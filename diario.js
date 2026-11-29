@@ -199,7 +199,8 @@
   function riferimento(sezioni, tutto) {
     const s = sezioni.find(x => /dati di riferimento|riferimento|profilo/i.test(x.titolo));
     const t = s ? s.md : tutto;
-    const r = { data: null, sesso: null, eta: null, statura: null, peso: null, pesoObiettivo: null, ritmo: null, bmr: null, tdee: null, target: null, proteine: null, fibra: null, idratazione: null };
+    const r = { data: null, sesso: null, eta: null, statura: null, peso: null, pesoObiettivo: null, ritmo: null, bmr: null, tdee: null, target: null, proteine: null, fibra: null, idratazione: null,
+      tdeeIniziale: null, bmrIniziale: null, tdeeSerie: [] };
     const cerca = re => { const m = t.match(re); return m ? num(m[1]) : null; };
     const d = s && data(s.titolo);
     r.data = d ? d.iso : null;
@@ -212,8 +213,31 @@
     const mp = senza.match(new RegExp('\\bpeso\\s*(?:attuale|iniziale|di partenza)?\\s*:?\\s*(?:≈\\s*)?' + N + '\\s*kg', 'i'));
     r.peso = mp ? num(mp[1]) : null;
     r.ritmo = cerca(new RegExp(N + '\\s*kg\\s*(?:\\/|a\\s+|alla\\s+)settimana', 'i'));
-    r.bmr = cerca(new RegExp('\\bBMR\\b[^\\n≈:=]*(?:≈|:|=)\\s*' + N, 'i'));
-    r.tdee = cerca(new RegExp('\\bTDEE\\b[^\\n≈:=]*(?:≈|:|=)\\s*' + N, 'i'));
+    // Dispendio: il valore di partenza (data del titolo della sezione) e uno per ogni riga «Ricalcolo del
+    // gg/mm/aaaa (…): BMR = … ≈ N kcal; TDEE (…) ≈ N kcal; …». Il valore di partenza si cerca fuori dalle
+    // righe di ricalcolo; rif.tdee e rif.bmr diventano i più recenti (grafico del dispendio, proiezioni).
+    const RE_BMR = new RegExp('\\bBMR\\b[^\\n≈:=]*(?:≈|:|=)\\s*' + N, 'i');
+    const RE_TDEE = new RegExp('\\bTDEE\\b[^\\n≈:=]*(?:≈|:|=)\\s*' + N, 'i');
+    const ricalcoli = [], base = [];
+    for (const riga of t.split('\n')) {
+      const m = riga.match(/^\s*(?:[-*•]\s+)?(?:\*\*|__)?ricalcolo\s+del(?:l['’])?\s+(.*)$/i);
+      const d = m && data(m[1], true);
+      if (d) ricalcoli.push({ data: d.iso, riga }); else base.push(riga);
+    }
+    const inBase = re => { const m = base.join('\n').match(re); return m ? num(m[1]) : null; };
+    r.bmrIniziale = inBase(RE_BMR) != null ? inBase(RE_BMR) : cerca(RE_BMR);
+    r.tdeeIniziale = inBase(RE_TDEE) != null ? inBase(RE_TDEE) : cerca(RE_TDEE);
+    if (inBase(RE_TDEE) != null) r.tdeeSerie.push({ data: r.data, tdee: inBase(RE_TDEE), bmr: inBase(RE_BMR) });
+    for (const x of ricalcoli) {
+      // nelle righe di ricalcolo dopo «=» c'è la formula (10·106,8 + …): il valore è quello dopo «≈»
+      const dopo = parola => { const m = x.riga.match(new RegExp('\\b' + parola + '\\b[^≈\\n]*?≈\\s*' + N, 'i')) || x.riga.match(parola === 'BMR' ? RE_BMR : RE_TDEE); return m ? num(m[1]) : null; };
+      const tdee = dopo('TDEE');
+      if (tdee != null) r.tdeeSerie.push({ data: x.data, tdee, bmr: dopo('BMR') });
+    }
+    r.tdeeSerie.sort((a, b) => (a.data == null ? -1 : b.data == null ? 1 : a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
+    const ultimo = r.tdeeSerie[r.tdeeSerie.length - 1];
+    r.tdee = ultimo ? ultimo.tdee : r.tdeeIniziale;
+    r.bmr = ultimo && ultimo.bmr != null ? ultimo.bmr : r.bmrIniziale;
     r.target = cerca(new RegExp('target\\s+giornaliero\\s*:?\\s*\\**\\s*(?:≈\\s*)?' + N + '\\s*kcal', 'i'));
     let m = t.match(/proteine\s*:?\s*(\d{2,3})\s*[-–]\s*(\d{2,3})\s*g/i);
     if (m) r.proteine = [+m[1], +m[2]];
@@ -340,8 +364,19 @@
       } catch (e) { avvisi.push('Un giorno non è leggibile: ' + pulito(gr.testa.titolo).slice(0, 60)); }
     }
     const giorni = [...per.values()].sort((a, b) => (a.data < b.data ? -1 : 1));
-    for (const g of giorni) g.deficit = g.stato === 'chiusa' && rif.tdee && g.kcal != null ? rif.tdee - g.kcal : null;
+    for (const g of giorni) {
+      g.tdee = tdeeAl(rif, g.data);
+      g.deficit = g.stato === 'chiusa' && g.tdee && g.kcal != null ? g.tdee - g.kcal : null;
+    }
     return { titolo: pulito(titolo), rif, sezioni, giorni, misure: misure(bl, giorni, rif, oggi, avvisi), avvisi };
+  }
+
+  /** tdeeAl(rif, data) → il dispendio valido quel giorno: l'ultimo punto della serie con data ≤ quella del
+   *  giorno (un ricalcolo vale dal suo stesso giorno). Prima del primo punto, o senza serie, il valore di partenza. */
+  function tdeeAl(rif, d) {
+    let v = null;
+    for (const p of (rif && rif.tdeeSerie) || []) if (p.data == null || p.data <= d) v = p.tdee;
+    return v != null ? v : rif ? (rif.tdeeIniziale != null ? rif.tdeeIniziale : rif.tdee) : null;
   }
 
   const media = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -394,5 +429,5 @@
     return o;
   }
 
-  root.BiaDiario = { leggi, indicatori, num, data, KCAL_PER_KG, MESI };
+  root.BiaDiario = { leggi, indicatori, tdeeAl, num, data, KCAL_PER_KG, MESI };
 })(typeof window !== 'undefined' ? window : globalThis);

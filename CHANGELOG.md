@@ -1,5 +1,21 @@
 # Registro delle modifiche
 
+## 1.9.1 — 28 novembre 2026
+
+Correzione: il cockpit mostrava un peso mai misurato.
+
+- **Il peso si legge solo dove è scritto come misura**: nella tabella «Peso e misure» e nelle voci dei
+  giorni che cominciano con il nome della misura («Peso: 105,1 kg», «- Pesata (07:48): 104,9 kg»,
+  «Circonferenza vita: 112 cm»). Prima bastava un numero vicino alla parola «peso» in qualunque riga del
+  giorno: la spiegazione «a 1800 kcal fisse peso di equilibrio ≈ 86 kg» del 28/11 diventava la pesata
+  del giorno, e la «previsione della pesata di lunedì 30/11: ≈ 105,6-105,7 kg» quella del 25/11.
+- A parità di giorno, la tabella delle misure prevale sulla voce del giorno, che prevale sullo storico.
+- Nel testo generale non contano più i pesi con una data futura, quelli «al» una data (traguardi) né
+  quelli preceduti da previsione, stima, obiettivo, piano.
+- Rete di sicurezza: una pesata che si scosta dalle vicine più di 2,5 kg + 0,5 kg al giorno viene
+  scartata e segnalata fra le incongruenze del file.
+- 7 nuove prove del lettore (41 in tutto); sul lettore 1.9.0 ne falliscono 6.
+
 ## 1.9.0 — 22 novembre 2026
 
 - Agganci per l'**app per Mac** (`biawrite-mac`), senza effetti nel browser: la copia per WordPress passa

@@ -124,14 +124,29 @@
     return p;
   }
 
+  /* Misure scritte in un giorno. Solo le voci che cominciano con il nome della misura e proseguono con il
+   * valore — «Peso: 105,1 kg», «- Pesata (07:48): 104,9 kg», «Circonferenza vita: 112 cm», «collo 44 cm» —,
+   * all'inizio di una riga o di una frase. Il testo libero dei giorni contiene anche stime, previsioni e
+   * spiegazioni («a 1800 kcal fisse peso di equilibrio ≈ 86 kg», «previsione della pesata: ≈ 105,7 kg»):
+   * un numero vicino alla parola «peso» non è una pesata. */
+  const ATTACCO = '^(?:[-*•]\\s+)?(?:\\*\\*|__)?';
+  const CHIUSA = '(?:\\s*\\([^)]*\\))?(?:\\*\\*|__)?\\s*:?\\s*(?:\\*\\*|__)?\\s*(?:≈\\s*)?';
+  const RE_MISURA = {
+    peso: new RegExp(ATTACCO + '(?:peso|pesata)(?:\\s+(?:del\\s+(?:giorno|mattino)|di\\s+oggi|a\\s+digiuno))?' + CHIUSA + '(\\d{2,3}(?:[.,]\\d{1,2})?)\\s*kg\\b', 'i'),
+    vita: new RegExp(ATTACCO + '(?:circonferenza\\s+)?(?:vita|addome)' + CHIUSA + '(\\d{2,3}(?:[.,]\\d)?)\\s*cm\\b', 'i'),
+    collo: new RegExp(ATTACCO + '(?:circonferenza\\s+)?collo' + CHIUSA + '(\\d{2}(?:[.,]\\d)?)\\s*cm\\b', 'i')
+  };
+  const LIMITI = { peso: [35, 300], vita: [50, 200], collo: [25, 70] };
   function misureInRiga(l, o) {
-    if (/obiettivo|persi\b|perdita|target|ogni\s+\d/i.test(l)) return;
-    let m = l.match(/\b(?:peso|pesata|bilancia)\b[^\n.;]{0,50}?(\d{2,3}(?:[.,]\d{1,2})?)\s*kg\b/i);
-    if (m) { const v = num(m[1]); if (v >= 35 && v <= 300) o.peso = v; }
-    m = l.match(/\bvita\b[^\n.;<]{0,40}?(\d{2,3}(?:[.,]\d)?)\s*cm\b/i);
-    if (m) { const v = num(m[1]); if (v >= 50 && v <= 200) o.vita = v; }
-    m = l.match(/\bcollo\b[^\n.;<]{0,40}?(\d{2}(?:[.,]\d)?)\s*cm\b/i);
-    if (m) { const v = num(m[1]); if (v >= 25 && v <= 70) o.collo = v; }
+    for (const frase of String(l).split(/[.;,]\s+/)) {     // (niente lookbehind: Safari meno recenti)
+      const f = frase.trim();
+      for (const k of ['peso', 'vita', 'collo']) {
+        const m = f.match(RE_MISURA[k]);
+        if (!m) continue;
+        const v = num(m[1]);
+        if (v >= LIMITI[k][0] && v <= LIMITI[k][1] && o[k] == null) o[k] = v;
+      }
+    }
   }
 
   /* ---- un giorno: titolo con la data + tutto ciò che gli sta sotto */
@@ -209,22 +224,36 @@
     return r;
   }
 
-  /* ---- misure sparse nel testo e nelle tabelle «Misure» / «Pesate» */
-  function misure(bl, giorni, rif) {
+  /* ---- misure sparse nel testo e nelle tabelle «Misure» / «Pesate».
+   * Se due fonti danno la stessa misura dello stesso giorno, vale la più affidabile:
+   * tabella delle misure > voce del giorno > storico nel testo > dato di riferimento. */
+  const RANGO = { dichiarato: 1, storico: 2, diario: 3, misura: 4 };
+  const PREVISIONE = /previs|stim|obiettiv|traguard|target|piano|equilibri|attes|ipotes|simul/i;
+  function misure(bl, giorni, rif, oggi, avvisi) {
     const per = new Map();
     const metti = (d, o, fonte) => {
       if (!d || (o.peso == null && o.vita == null && o.collo == null)) return;
-      const x = per.get(d) || { data: d };
-      for (const k of ['peso', 'vita', 'collo']) if (o[k] != null) x[k] = o[k];
-      x.fonte = fonte; per.set(d, x);
+      if (oggi && d > oggi) return;                       // una misura nel futuro è una previsione
+      const x = per.get(d) || { data: d, ranghi: {} };
+      for (const k of ['peso', 'vita', 'collo']) {
+        if (o[k] == null || (x.ranghi[k] || 0) > RANGO[fonte]) continue;
+        x[k] = o[k]; x.ranghi[k] = RANGO[fonte];
+        if (k === 'peso' || x.fonte == null) x.fonte = fonte;
+      }
+      per.set(d, x);
     };
     if (rif.data && rif.peso != null) metti(rif.data, { peso: rif.peso }, 'dichiarato');
     for (const b of bl) {
       if (b.giorno) continue;
       const t = b.righe.join('\n');
-      const re = new RegExp(N + '\\s*kg\\s+(?:il|del|al)\\s+(\\d{1,2}[\\/.]\\d{1,2}[\\/.]\\d{4})', 'g');
+      // «105,8 kg il 02/05/2026», «107,0 kg del 21/04/2026» — non «85 kg al 15/01/2027», né dopo «previsione»
+      const re = new RegExp(N + '\\s*kg\\s+(?:il|del)\\s+(\\d{1,2}[\\/.]\\d{1,2}[\\/.]\\d{4})', 'g');
       let m;
-      while ((m = re.exec(t))) { const d = data(m[2]); const v = num(m[1]); if (d && v >= 35 && v <= 300) metti(d.iso, { peso: v }, 'storico'); }
+      while ((m = re.exec(t))) {
+        const prima = t.slice(0, m.index).split(/[.;(\n]/).pop();
+        const d = data(m[2]); const v = num(m[1]);
+        if (d && v >= 35 && v <= 300 && !PREVISIONE.test(prima)) metti(d.iso, { peso: v }, 'storico');
+      }
       for (const tb of tabelle(b.righe)) {
         const id = tb.testa.findIndex(c => /^data\b|giorno/i.test(c));
         const ip = tb.testa.findIndex(c => /peso/i.test(c)), iv = tb.testa.findIndex(c => /vita/i.test(c)), ic = tb.testa.findIndex(c => /collo/i.test(c));
@@ -241,7 +270,38 @@
       }
     }
     for (const g of giorni) metti(g.data, g, 'diario');
-    return [...per.values()].sort((a, b) => (a.data < b.data ? -1 : 1));
+    const lista = [...per.values()].sort((a, b) => (a.data < b.data ? -1 : 1));
+    for (const x of lista) delete x.ranghi;
+    scartaPesiIncoerenti(lista, giorni, avvisi);
+    return lista.filter(x => x.peso != null || x.vita != null || x.collo != null);
+  }
+
+  /* Rete di sicurezza: una pesata che si discosta dalle vicine più di quanto il corpo possa variare viene
+   * scartata e segnalata. Tolleranza: 2,5 kg (acqua, glicogeno, contenuto intestinale, bilancia) più 0,5 kg
+   * per giorno trascorso. Si scarta solo un valore smentito da una vicina a sua volta confermata (o da
+   * entrambe le vicine): fra due sole pesate in disaccordo non si può dire quale sia sbagliata. */
+  function scartaPesiIncoerenti(lista, giorni, avvisi) {
+    const pesi = lista.filter(x => x.peso != null);
+    const lontani = (a, b) => Math.abs(b.peso - a.peso) > 2.5 + 0.5 * Math.max(1, giorniTra(a.data, b.data));
+    const fuori = new Set();
+    pesi.forEach((x, i) => {
+      const p = pesi[i - 1], s = pesi[i + 1];
+      const conP = p && !lontani(p, x), conS = s && !lontani(x, s);
+      if (conP || conS || (!p && !s)) return;
+      const pConfermato = p && pesi[i - 2] && !lontani(pesi[i - 2], p);
+      const sConfermato = s && pesi[i + 2] && !lontani(s, pesi[i + 2]);
+      if ((p && s) || pConfermato || sConfermato) fuori.add(x);
+    });
+    for (const x of fuori) {
+      const i = pesi.indexOf(x), v = pesi[i - 1] && !fuori.has(pesi[i - 1]) ? pesi[i - 1] : pesi[i + 1];
+      const etichetta = d => d.slice(8) + '/' + d.slice(5, 7);
+      const diff = Math.round((x.peso - v.peso) * 10) / 10;
+      avvisi.push(etichetta(x.data) + ': peso ' + String(x.peso).replace('.', ',') + ' kg scartato — ' + (diff > 0 ? '+' : '−') +
+        String(Math.abs(diff)).replace('.', ',') + ' kg rispetto al ' + etichetta(v.data) + ' (' + Math.abs(giorniTra(v.data, x.data)) + ' giorni) non è una variazione possibile; controlla il diario.');
+      delete x.peso;
+      const g = giorni.find(y => y.data === x.data);
+      if (g) g.peso = null;
+    }
   }
 
   /**
@@ -281,7 +341,7 @@
     }
     const giorni = [...per.values()].sort((a, b) => (a.data < b.data ? -1 : 1));
     for (const g of giorni) g.deficit = g.stato === 'chiusa' && rif.tdee && g.kcal != null ? rif.tdee - g.kcal : null;
-    return { titolo: pulito(titolo), rif, sezioni, giorni, misure: misure(bl, giorni, rif), avvisi };
+    return { titolo: pulito(titolo), rif, sezioni, giorni, misure: misure(bl, giorni, rif, oggi, avvisi), avvisi };
   }
 
   const media = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);

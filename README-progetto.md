@@ -308,7 +308,17 @@ copia nel repository; nulla torna al file. La copia nel repository si esclude co
 - totale del giorno: dal titolo, altrimenti dalla riga «Totale giornaliero», altrimenti dalla somma dei pasti;
 - pasto = sottotitolo con una tabella che ha una colonna `kcal`; totale dalla riga «Totale» o dalla somma;
 - macronutrienti da frasi (`carboidrati ≈ N g…`); se il riepilogo del giorno manca, somma dei pasti;
-- misure dal riferimento, dalle frasi «N kg il gg/mm/aaaa», dalle tabelle Data/Peso/Vita/Collo, dai giorni;
+- misure dal riferimento, dalle frasi «N kg il/del gg/mm/aaaa», dalle tabelle Data/Peso/Vita/Collo e,
+  nei giorni, **solo dalle voci** che cominciano con il nome della misura («Peso: 105,1 kg», «- Pesata
+  (07:48): 104,9 kg», «Circonferenza vita: 112 cm», «collo 44 cm»), all'inizio di una riga o di una frase.
+  Il testo libero dei giorni contiene anche stime, previsioni e spiegazioni: fino alla 1.9.0 «a 1800 kcal
+  fisse peso di equilibrio ≈ 86 kg» diventava la pesata del giorno. A parità di data vale la fonte più
+  affidabile (tabella > voce del giorno > storico > riferimento); non contano date future, pesi «al» una
+  data né quelli preceduti da previsione, stima, obiettivo, piano;
+- rete di sicurezza sul peso: un valore che si scosta dalle vicine più di 2,5 kg + 0,5 kg per giorno
+  trascorso (acqua, glicogeno, contenuto intestinale e bilancia stanno nei 2,5 kg; 0,5 kg/giorno è già
+  oltre il calo possibile di massa) è scartato e segnalato. Si scarta solo un valore smentito da una
+  vicina a sua volta confermata, o da entrambe: fra due sole pesate in disaccordo non si sceglie;
 - le incongruenze fra righe e totali diventano avvisi, non errori.
 
 **Indicatori.** Sui soli giorni chiusi. Deficit del giorno = TDEE − kcal; massa teorica = deficit
@@ -328,7 +338,7 @@ come testo; le note passano dal motore Markdown e poi dal sanificatore di `core.
 ## Collaudo
 
 **Motore** — apri `tests/test.html`: 42 prove. **Lettore del diario** — apri `tests/test-diario.html`
-(oppure `node tests/test-diario.js`): 34 prove.
+(oppure `node tests/test-diario.js`): 41 prove.
 
 **Applicazione** — in `tests/e2e/`, con Node e Playwright:
 

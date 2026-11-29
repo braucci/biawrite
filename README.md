@@ -305,8 +305,8 @@ allineamento o un sottolineato non arrivano, si riapplicano lì con un clic.
 ## Collaudo
 
 - `tests/test.html`, aperto nel browser, verifica il motore di conversione (42 prove);
-  `tests/test-diario.html` il lettore del diario alimentare (41 prove).
-- `tests/e2e/` contiene il collaudo dell'intera app con un GitHub simulato (364 verifiche);
+  `tests/test-diario.html` il lettore del diario alimentare (48 prove).
+- `tests/e2e/` contiene il collaudo dell'intera app con un GitHub simulato (373 verifiche);
   le istruzioni sono in `README-progetto.md`.
 
 ## Licenza

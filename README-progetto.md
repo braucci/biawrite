@@ -321,7 +321,16 @@ copia nel repository; nulla torna al file. La copia nel repository si esclude co
   vicina a sua volta confermata, o da entrambe: fra due sole pesate in disaccordo non si sceglie;
 - le incongruenze fra righe e totali diventano avvisi, non errori.
 
-**Indicatori.** Sui soli giorni chiusi. Deficit del giorno = TDEE − kcal; massa teorica = deficit
+**Dispendio nel tempo.** Il diario ricalcola BMR e TDEE a ogni pesata, con righe «Ricalcolo del
+gg/mm/aaaa (peso …): BMR = 10·… ≈ N kcal; TDEE (PAL …) ≈ N kcal; …» nei «Dati di riferimento».
+`riferimento()` ne fa `rif.tdeeSerie`: il valore di partenza (cercato fuori dalle righe di ricalcolo, con
+la data del titolo della sezione) e un punto per ricalcolo, ordinati per data; nelle righe di ricalcolo il
+valore è quello dopo «≈», perché dopo «=» c'è la formula. `tdeeAl(rif, data)` dà l'ultimo punto con data ≤
+quella del giorno — il ricalcolo vale dal suo stesso giorno — e, prima del primo, il valore di partenza.
+`rif.tdee`/`rif.bmr` sono i più recenti (scritta del grafico, proiezioni); `rif.tdeeIniziale`/
+`rif.bmrIniziale` quelli di partenza. Nel grafico delle calorie il dispendio è una linea a gradini.
+
+**Indicatori.** Sui soli giorni chiusi. Deficit del giorno = TDEE di quel giorno (`g.tdee`) − kcal; massa teorica = deficit
 accumulato / 7700 kcal/kg (valore convenzionale del tessuto adiposo); ritmo = deficit medio × 7 / 7700;
 quota di energia = 4·P, 4·C, 9·G sul loro totale; BMI = peso / statura².
 
@@ -338,14 +347,14 @@ come testo; le note passano dal motore Markdown e poi dal sanificatore di `core.
 ## Collaudo
 
 **Motore** — apri `tests/test.html`: 42 prove. **Lettore del diario** — apri `tests/test-diario.html`
-(oppure `node tests/test-diario.js`): 41 prove.
+(oppure `node tests/test-diario.js`): 48 prove.
 
 **Applicazione** — in `tests/e2e/`, con Node e Playwright:
 
 ```sh
 cd tests/e2e
 npm install playwright && npx playwright install chromium
-for n in 1 2 3 4 5 6 7 8 9 10 11; do node prova$n.mjs || break; done
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do node prova$n.mjs || break; done
 ```
 
 `lib.mjs` contiene un **GitHub simulato** (oggetti git in memoria, ramo con controllo di avanzamento,
@@ -400,6 +409,10 @@ scrittore di archivi zip.
   gestiti dalla pagina (e trattenuti), Ctrl una volta sola, nulla fuori dalla pagina formattata; i comandi
   per i menu, che lasciano intatta la barra; `salvaOra`; nel browser niente `BiaMac`; copia passata a
   `BiaMac.copia`. Il ponte con l'app vera si prova in `biawrite-mac` (`prove_ponte.mjs`).
+
+- `prova12.mjs` (9 verifiche): il dispendio ricalcolato a ogni pesata — linea a gradini (un livello per
+  valore, scritta con il più recente), bilancio e giudizio di ogni giorno sul dispendio di quel giorno
+  (anche il ricalcolo dello stesso giorno), nessun bilancio per la giornata in corso, deficit accumulato.
 
 Le prove 1–6 guardano la bacheca «tutte insieme» (`piatta()` in `lib.mjs`); la 7 le cartelle.
 - `prova4.mjs` (17 verifiche): la puntina — ordine in bacheca, ricerca, indice del repository, secondo

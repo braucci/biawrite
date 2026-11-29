@@ -1,5 +1,24 @@
 # Registro delle modifiche
 
+## 1.9.2 — 29 novembre 2026
+
+Il deficit di ogni giorno usa il dispendio (TDEE) valido in quella data.
+
+- **Serie del dispendio** (`rif.tdeeSerie`, voci `{data, tdee, bmr}` in ordine di data): il valore di
+  partenza dei «Dati di riferimento», con la data del titolo della sezione, e un punto per ogni riga
+  «Ricalcolo del gg/mm/aaaa (…): BMR = … ≈ N kcal; TDEE (…) ≈ N kcal». Nelle righe di ricalcolo il valore
+  è quello dopo «≈»: dopo «=» c'è la formula.
+- `BiaDiario.tdeeAl(rif, data)`: il dispendio dell'ultimo punto con data ≤ quella del giorno (un ricalcolo
+  vale dal suo stesso giorno); prima del primo punto, il valore di partenza.
+- Ogni giorno ha `g.tdee`; `g.deficit = g.tdee − g.kcal` sulle giornate chiuse. Sul diario reale il
+  deficit accumulato passa da 7152 a 6993 kcal (9 giornate chiuse; medio ≈ 777 kcal al giorno).
+- `rif.tdee` e `rif.bmr` sono ora i valori più recenti; quelli di partenza restano in `rif.tdeeIniziale`
+  e `rif.bmrIniziale`. Peso, ritmo, target e le altre letture della sezione non cambiano.
+- Cockpit: la linea del dispendio nel grafico delle calorie è a gradini, come quella della soglia, con la
+  scritta del valore più recente; quadrante, giudizio («oltre il dispendio») e bilancio del giorno usano
+  il dispendio di quel giorno.
+- 7 nuove prove del lettore (48 in tutto) e collaudo 12 (9 verifiche) sul cockpit.
+
 ## 1.9.1 — 28 novembre 2026
 
 Correzione: il cockpit mostrava un peso mai misurato.

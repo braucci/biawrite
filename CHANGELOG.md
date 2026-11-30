@@ -1,5 +1,26 @@
 # Registro delle modifiche
 
+## 1.9.3 — 30 novembre 2026
+
+Correzione: incollando in WordPress ogni riga diventava un blocco a sé, con uno stacco ampio.
+
+- **Causa.** Ogni Invio è un capoverso (`<p>`) e la copia metteva negli appunti un `<p>` per riga: l'editor
+  a blocchi di WordPress ne fa altrettanti blocchi, e il tema li separa con lo spazio fra i blocchi. Da
+  Bear arrivava invece testo con un solo a capo fra le righe, che WordPress incolla come un unico blocco con
+  le righe una sotto l'altra. Verificato con il motore di incolla di Gutenberg (`pasteHandler`): quattro
+  `<p>` danno quattro blocchi, un `<p>` con `<br>` ne dà uno, identico al risultato di Bear.
+- **Righe unite.** `BiaCore.unisciRighe(html)`: i capoversi consecutivi con lo stesso allineamento
+  diventano un solo capoverso con le righe separate da `<br>`. Titoli, elenchi, citazioni, codice, linee e
+  capoversi con immagini restano come sono e interrompono la serie; grassetto, corsivo e sottolineato
+  passano. Nel testo semplice delle note le righe sono separate da un solo a capo, i blocchi da una riga vuota.
+- La copia per WordPress — pulsante **Copia** e copia con la selezione (⌘C, ⌘X) — unisce le righe quando i
+  capoversi sono *appena staccati*, *senza spazio* o *con rientro* (Impostazioni → Scrittura); con *ben
+  staccati, come in un blog* ogni capoverso resta un blocco a sé. Nelle note `.txt` non cambia nulla: lì le
+  righe vuote sono capoversi veri.
+- Nel file e nell'editor non cambia niente: ogni Invio resta un capoverso. Ciò che si è appena copiato
+  dentro BiaWrite e si incolla in BiaWrite rientra con i capoversi di prima.
+- 11 nuove prove del motore (53 in tutto) e collaudo 13 (14 verifiche) sull'app.
+
 ## 1.9.2 — 29 novembre 2026
 
 Il deficit di ogni giorno usa il dispendio (TDEE) valido in quella data.

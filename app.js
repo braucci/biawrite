@@ -8,7 +8,7 @@
 (() => {
   'use strict';
 
-  const VERSIONE = '1.9.2';
+  const VERSIONE = '1.9.3';
   const CFG = Object.assign({ repository: 'biawrite-note', cartella: 'note' }, window.BIAWRITE_CONFIG || {});
   const COLORI = ['giallo', 'arancio', 'rosa', 'lilla', 'azzurro', 'verde', 'carta', 'grigio'];
   const NOMI_COLORI = { giallo: 'Giallo', arancio: 'Arancio', rosa: 'Rosa', lilla: 'Lilla', azzurro: 'Azzurro', verde: 'Verde', carta: 'Bianco', grigio: 'Grigio' };
@@ -558,12 +558,22 @@
   titolo.addEventListener('input', modificato);
   titolo.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (editor.classList.contains('semplice') ? testo : carta).focus(); } });
 
+  /* --- per WordPress le righe restano unite nello stesso blocco: ogni capoverso diventerebbe un blocco a sé,
+   *     con lo stacco ampio del tema. Succede se i capoversi sono appena staccati, senza spazio o con rientro;
+   *     con «ben staccati, come in un blog» ogni capoverso resta un blocco. */
+  const righeUnite = () => (S.spazio || 'stretto') !== 'ampio';
+  const perFuori = html => righeUnite() ? Core.unisciRighe(html) : html;
+  let ultimaCopia = null;                                                // { testo, html } dell'ultima copia fatta qui dentro
+  const uguali = (a, b) => String(a).replace(/\r\n?/g, '\n').trim() === String(b).replace(/\r\n?/g, '\n').trim();
+
   /* --- incolla: entra solo formattazione pulita */
   carta.addEventListener('paste', e => {
     const cd = e.clipboardData;
     if (!cd) return;
     e.preventDefault();
-    const h = cd.getData('text/html'), t = cd.getData('text/plain');
+    const t = cd.getData('text/plain');
+    // ciò che è appena stato copiato da qui rientra con i capoversi di prima, anche se negli appunti le righe sono unite
+    const h = ultimaCopia && uguali(t, ultimaCopia.testo) ? ultimaCopia.html : cd.getData('text/html');
     let html = h ? Core.pulisci(h) : Core.textToHtml(t);
     if (!html) return;
     const unico = html.match(/^<p>([\s\S]*)<\/p>$/);
@@ -576,8 +586,11 @@
     if (!s.rangeCount || s.isCollapsed || !e.clipboardData) return false;
     const d = document.createElement('div');
     d.appendChild(s.getRangeAt(0).cloneContents());
-    e.clipboardData.setData('text/html', Core.perAppunti(d.innerHTML));
-    e.clipboardData.setData('text/plain', Core.htmlToText(d.innerHTML));
+    const fuori = perFuori(d.innerHTML);
+    const testoFuori = Core.htmlToText(fuori);
+    ultimaCopia = { testo: testoFuori, html: Core.perAppunti(d.innerHTML) };
+    e.clipboardData.setData('text/html', Core.perAppunti(fuori));
+    e.clipboardData.setData('text/plain', testoFuori);
     e.preventDefault();
     return true;
   }
@@ -684,7 +697,8 @@
     conferma();
     const html = estensione(aperta.name) === 'txt' ? Core.textToHtml(testo.value) : Core.pulisci(htmlVero(true));
     if (!html) { avviso('La nota è vuota: non c\'è nulla da copiare.'); return; }
-    const ok = await copia(Core.perAppunti(html), Core.htmlToText(html));
+    const fuori = estensione(aperta.name) === 'txt' ? html : perFuori(html);      // nel .txt le righe vuote sono capoversi veri
+    const ok = await copia(Core.perAppunti(fuori), Core.htmlToText(fuori));
     avviso(ok ? 'Copiato con la formattazione: ora incollalo.' : 'Il browser non ha permesso la copia: seleziona il testo e copia a mano.');
   });
   $('#altro').addEventListener('click', e => { if (aperta) menuNota(aperta, e.currentTarget); });
@@ -1640,7 +1654,7 @@
       '<div class="fila"><select class="campo" id="spazio" aria-label="Spazio fra i capoversi">' +
         '<option value="stretto">Capoversi appena staccati</option><option value="nessuno">Capoversi senza spazio, come a macchina</option>' +
         '<option value="rientro">Capoversi con rientro, come nei libri</option><option value="ampio">Capoversi ben staccati, come in un blog</option></select></div>' +
-      '<p class="nota-bene">Cambia solo l\'aspetto qui: nel file e in WordPress ogni Invio resta un capoverso. Per andare a capo dentro lo stesso capoverso (una poesia, un indirizzo) usa Maiuscolo+Invio.</p>' +
+      '<p class="nota-bene">Nel file ogni Invio resta un capoverso. Copiando per WordPress, con i capoversi appena staccati, senza spazio o con rientro le righe vanno a capo nello stesso blocco, senza stacchi, come da Bear; con «ben staccati» ogni capoverso diventa un blocco a sé. Per andare a capo dentro lo stesso capoverso (una poesia, un indirizzo) usa Maiuscolo+Invio.</p>' +
       '<div class="fila"><select class="campo" id="fisso" aria-label="Carattere a spaziatura fissa"><option value="mai">Carattere normale in tutte le note</option><option value="txt">Spaziatura fissa nelle note di testo (.txt)</option><option value="sempre">Spaziatura fissa in tutte le note</option></select></div>' +
       '<div class="fila"><select class="campo" id="formato" aria-label="Formato delle nuove note"><option value="md">Nuove note in Markdown (.md), con formattazione</option><option value="txt">Nuove note in testo semplice (.txt)</option></select></div>' +
       '<p class="nota-bene">BiaWrite ' + VERSIONE + '</p>' +

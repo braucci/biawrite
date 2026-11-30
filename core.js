@@ -572,6 +572,26 @@
     return r.innerHTML;
   }
 
+  /** Righe unite: i capoversi consecutivi con lo stesso allineamento diventano un solo capoverso, con le
+   *  righe separate da un a capo (<br>). È ciò che si ottiene copiando da un editor di testo semplice
+   *  (Bear): WordPress ne fa un unico blocco con le righe una sotto l'altra, senza lo stacco che il tema
+   *  mette fra un blocco e l'altro. Titoli, elenchi, citazioni, codice, linee e capoversi con immagini
+   *  restano come sono e interrompono la serie. */
+  function unisciRighe(html) {
+    const r = sanifica(html);
+    const doc = r.ownerDocument;
+    let prec = null;
+    for (const el of [...r.children]) {
+      if (el.tagName !== 'P' || el.querySelector('img')) { prec = null; continue; }
+      if (prec && (prec.style.textAlign || '') === (el.style.textAlign || '')) {
+        prec.appendChild(doc.createElement('br'));
+        while (el.firstChild) prec.appendChild(el.firstChild);
+        el.remove();
+      } else prec = el;
+    }
+    return r.innerHTML;
+  }
+
   /** Blocchi serializzati dell'editor di WordPress (Gutenberg). */
   function perWordPress(html) {
     const blocco = el => {
@@ -624,5 +644,5 @@
     return [...sanifica(html).children].map(blocco).filter(Boolean).join('\n\n');
   }
 
-  root.BiaCore = { sanifica, pulisci, htmlToMd, mdToHtml, textToHtml, htmlToText, mdToText, perAppunti, perWordPress, esc, escA };
+  root.BiaCore = { sanifica, pulisci, htmlToMd, mdToHtml, textToHtml, htmlToText, mdToText, perAppunti, unisciRighe, perWordPress, esc, escA };
 })(typeof window !== 'undefined' ? window : globalThis);

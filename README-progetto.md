@@ -346,7 +346,7 @@ come testo; le note passano dal motore Markdown e poi dal sanificatore di `core.
 
 ## Collaudo
 
-**Motore** — apri `tests/test.html`: 42 prove. **Lettore del diario** — apri `tests/test-diario.html`
+**Motore** — apri `tests/test.html`: 53 prove. **Lettore del diario** — apri `tests/test-diario.html`
 (oppure `node tests/test-diario.js`): 48 prove.
 
 **Applicazione** — in `tests/e2e/`, con Node e Playwright:
@@ -354,7 +354,7 @@ come testo; le note passano dal motore Markdown e poi dal sanificatore di `core.
 ```sh
 cd tests/e2e
 npm install playwright && npx playwright install chromium
-for n in 1 2 3 4 5 6 7 8 9 10 11 12; do node prova$n.mjs || break; done
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do node prova$n.mjs || break; done
 ```
 
 `lib.mjs` contiene un **GitHub simulato** (oggetti git in memoria, ramo con controllo di avanzamento,
@@ -413,6 +413,11 @@ scrittore di archivi zip.
 - `prova12.mjs` (9 verifiche): il dispendio ricalcolato a ogni pesata — linea a gradini (un livello per
   valore, scritta con il più recente), bilancio e giudizio di ogni giorno sul dispendio di quel giorno
   (anche il ricalcolo dello stesso giorno), nessun bilancio per la giornata in corso, deficit accumulato.
+
+- `prova13.mjs` (14 verifiche): la copia per WordPress con le righe unite — pulsante Copia e copia con la
+  selezione, grassetto che passa, titolo e allineamento che interrompono la serie, testo semplice con un solo
+  a capo, incolla di ritorno in BiaWrite con i capoversi di prima, le tre scelte dello spazio (ben staccati =
+  un blocco per capoverso), note `.txt` invariate.
 
 Le prove 1–6 guardano la bacheca «tutte insieme» (`piatta()` in `lib.mjs`); la 7 le cartelle.
 - `prova4.mjs` (17 verifiche): la puntina — ordine in bacheca, ricerca, indice del repository, secondo

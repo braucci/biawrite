@@ -113,7 +113,36 @@
     riga('blocchi per WordPress', wp === att ? [] : ['atteso:\n' + att + '\nottenuto:\n' + wp]);
   }
 
-  const tot = casi.length + sicurezza.length + lettura.length + 1;
+  // righe unite (copia per WordPress): ogni capoverso diventerebbe un blocco a sé, con lo stacco ampio del tema
+  const unite = [
+    ['tre righe in un solo capoverso', '<p>uno</p><p>due</p><p>tre</p>', '<p>uno<br>due<br>tre</p>'],
+    ['un capoverso solo resta com\'è', '<p>solo</p>', '<p>solo</p>'],
+    ['grassetto, corsivo e sottolineato passano', '<p>a <b>b</b></p><p><i>c</i> <u>d</u></p>', '<p>a <strong>b</strong><br><em>c</em> <u>d</u></p>'],
+    ['l\'allineamento divide le serie', '<p style="text-align:center">c1</p><p style="text-align:center">c2</p><p>a</p><p>b</p><p style="text-align:right">d</p>',
+      '<p style="text-align: center;">c1<br>c2</p><p>a<br>b</p><p style="text-align: right;">d</p>'],
+    ['titoli ed elenchi interrompono la serie', '<p>a</p><p>b</p><h2>T</h2><p>c</p><p>d</p><ul><li>x</li></ul><p>e</p>',
+      '<p>a<br>b</p><h2>T</h2><p>c<br>d</p><ul><li>x</li></ul><p>e</p>'],
+    ['le a capo già presenti restano', '<p>riga<br>due</p><p>tre</p>', '<p>riga<br>due<br>tre</p>'],
+    ['un capoverso con immagine resta separato', '<p>a</p><p><img src="allegati/x.png"></p><p>b</p>', '<p>a</p><p><img src="allegati/x.png"></p><p>b</p>'],
+    ['citazione e codice non si toccano', '<p>a</p><blockquote><p>x</p><p>y</p></blockquote><pre>q\nr</pre><p>b</p><p>c</p>',
+      '<p>a</p><blockquote><p>x</p><p>y</p></blockquote><pre>q\nr</pre><p>b<br>c</p>'],
+    ['vuoto', '', ''],
+  ];
+  for (const [nome, html, atteso] of unite) {
+    const e = [], u = C.unisciRighe(html);
+    if (u !== atteso) e.push('atteso   ' + atteso + '\nottenuto ' + u);
+    if (C.unisciRighe(u) !== u) e.push('non idempotente: ' + C.unisciRighe(u));
+    if (C.htmlToText(u).replace(/\s+/g, ' ') !== C.htmlToText(html).replace(/\s+/g, ' ')) e.push('testo cambiato:\n' + C.htmlToText(html) + '\n' + C.htmlToText(u));
+    riga('righe unite: ' + nome, e);
+  }
+  {
+    const t = C.htmlToText(C.unisciRighe('<p>uno</p><p>due</p><h2>T</h2><p>tre</p>'));
+    riga('righe unite: nel testo semplice solo a capo, tra i blocchi una riga vuota', t === 'uno\ndue\n\nT\n\ntre' ? [] : ['ottenuto ' + JSON.stringify(t)]);
+    const a = C.perAppunti(C.unisciRighe('<p>uno</p><p>due</p>'));
+    riga('righe unite: negli appunti un solo <p>', a === '<p>uno<br>due</p>' ? [] : ['ottenuto ' + a]);
+  }
+
+  const tot = casi.length + sicurezza.length + lettura.length + 1 + unite.length + 2;
   const esito = document.getElementById('esito');
   esito.textContent = fall ? fall + ' prove fallite su ' + tot : 'Tutte le ' + tot + ' prove superate.';
   esito.className = fall ? 'ko' : 'ok';

@@ -258,6 +258,12 @@ sottolineato, allineamenti, titoli, elenchi, citazioni e collegamenti. Nell'edit
 incollare. Anche selezionando una parte del testo e copiandola con i comandi consueti, negli appunti
 finisce la stessa formattazione pulita, senza caratteri né colori di BiaWrite.
 
+**Righe senza stacchi.** Se i capoversi sono *appena staccati*, *senza spazio* o *con rientro*
+(*Impostazioni → Scrittura*), la copia mette le righe nello stesso capoverso, separate da un a capo:
+WordPress ne fa un solo blocco, con le righe una sotto l'altra, come quando si copia da Bear. Con *ben
+staccati, come in un blog* ogni capoverso arriva come blocco a sé, con lo stacco del tema. Nel file e
+nell'editor ogni Invio resta comunque un capoverso.
+
 Quanta formattazione sopravvive dipende da chi riceve. L'editor classico di WordPress la conserva
 tutta. L'editor a blocchi non prevede il testo giustificato e può scartare qualche attributo: se un
 allineamento o un sottolineato non arrivano, si riapplicano lì con un clic.
@@ -288,9 +294,10 @@ allineamento o un sottolineato non arrivano, si riapplicano lì con un clic.
   attivo nel sistema, BiaWrite rinuncia a tutte le animazioni.
 - **Due dispositivi sulla stessa nota.** Se una nota viene modificata in due posti prima che si
   sincronizzino, non si perde nulla: l'altra versione viene salvata in una copia «(altra versione …)».
-- **Capoversi.** Ogni Invio apre un capoverso: così arriva in WordPress. Quanto si vedono staccati
-  nell'editor si sceglie in *Impostazioni → Scrittura* (appena staccati, senza spazio, con rientro, ben
-  staccati). Per andare a capo dentro lo stesso capoverso, come in una poesia, si usa Maiuscolo+Invio.
+- **Capoversi.** Ogni Invio apre un capoverso nel file. Quanto si vedono staccati nell'editor si sceglie in
+  *Impostazioni → Scrittura* (appena staccati, senza spazio, con rientro, ben staccati) e decide anche come
+  arrivano in WordPress: righe nello stesso blocco, oppure un blocco per capoverso (*ben staccati*). Per
+  andare a capo dentro lo stesso capoverso, come in una poesia, si usa Maiuscolo+Invio.
 - **La puntina** si mette e si toglie dal menu del foglietto (⋮) o della nota aperta: «Fissa in alto».
   Le note fissate stanno in testa, fra loro in ordine di data; fissare non cambia la data della nota.
 - **Eliminare** toglie il file dal repository; una copia resta nella cronologia di GitHub.
@@ -304,7 +311,7 @@ allineamento o un sottolineato non arrivano, si riapplicano lì con un clic.
 
 ## Collaudo
 
-- `tests/test.html`, aperto nel browser, verifica il motore di conversione (42 prove);
+- `tests/test.html`, aperto nel browser, verifica il motore di conversione (53 prove);
   `tests/test-diario.html` il lettore del diario alimentare (48 prove).
 - `tests/e2e/` contiene il collaudo dell'intera app con un GitHub simulato (373 verifiche);
   le istruzioni sono in `README-progetto.md`.

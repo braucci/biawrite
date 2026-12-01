@@ -352,7 +352,7 @@ allineamento o un sottolineato non arrivano, si riapplicano lì con un clic.
 
 - `tests/test.html`, aperto nel browser, verifica il motore di conversione (53 prove);
   `tests/test-diario.html` il lettore del diario alimentare (80 prove).
-- `tests/e2e/` contiene il collaudo dell'intera app con un GitHub simulato (441 verifiche);
+- `tests/e2e/` contiene il collaudo dell'intera app con un GitHub simulato (446 verifiche);
   le istruzioni sono in `README-progetto.md`.
 
 ## Licenza

@@ -34,7 +34,7 @@
   .dz-griglia { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
   .dz-andamento { grid-column: 1 / span 8; grid-row: 1; } .dz-indici { grid-column: 1 / span 8; grid-row: 2; }
   .dz-peso { grid-column: 9 / span 4; grid-row: 1 / span 2; }
-  .dz-scheda { grid-column: span 12; }
+  .dz-scheda, .dz-doc { grid-column: span 12; }
   .dz-cal { grid-column: span 4; align-self: start; position: sticky; top: 0; } .dz-giorno { grid-column: span 8; }
 }
 .dz-foglio {
@@ -81,9 +81,12 @@
 .dz-svg .mm-anello { fill: none; stroke: var(--foglio); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
 .dz-svg .pe { fill: none; stroke: var(--d1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .dz-svg .pu { fill: var(--d1); stroke: var(--foglio); stroke-width: 2; }
+.dz-svg .pu.mis { fill: var(--foglio); stroke: var(--d1); stroke-width: 2; }                         /* misurato in altre condizioni: cerchio vuoto */
+.dz-svg .pu.dich { fill: var(--foglio); stroke: var(--inchiostro); stroke-width: 1.8; stroke-dasharray: 3 2; }   /* dichiarato: rombo vuoto tratteggiato */
+.dz-svg .scarto { stroke: var(--tenue); stroke-width: 1; opacity: .55; stroke-dasharray: 2 2; }
 .dz-svg .piano { stroke: var(--tenue); stroke-width: 1.5; opacity: .7; }
 .dz-svg .tocco { fill: transparent; cursor: pointer; outline-offset: -2px; }
-.dz-svg circle.tocco { cursor: default; }
+.dz-svg .tocco[data-peso] { cursor: default; }
 .dz-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 2px; font-size: .8rem; color: var(--tenue); }
 .dz-leg span { display: inline-flex; align-items: center; gap: 6px; }
 .dz-leg .ch { display: inline-block; font-style: normal; }
@@ -91,6 +94,10 @@
 .dz-leg .ch.ba.corso { opacity: .38; }
 .dz-leg .ch.tr { color: var(--d-serio); font-size: .8rem; line-height: 1; }
 .dz-leg .ch.li { width: 16px; height: 2px; background: var(--inchiostro); }
+.dz-leg .ch.pt { width: 10px; height: 10px; border-radius: 50%; background: var(--d1); }
+.dz-leg .ch.pm { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--d1); }
+.dz-leg .ch.pd { width: 9px; height: 9px; rotate: 45deg; box-shadow: inset 0 0 0 1.8px var(--inchiostro); }
+.dz-leg .ch.pi { width: 16px; height: 0; border-top: 1.5px solid var(--tenue); opacity: .7; }
 
 .dz-fumetto {
   position: fixed; z-index: 30; pointer-events: none; display: flex; flex-direction: column; gap: 1px; padding: 8px 11px; border-radius: 6px;
@@ -103,6 +110,7 @@
 .dz-tessere { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 22px; }
 .dz-tessera { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-left: 11px; border-left: 2px solid var(--d-base); }
 .dz-tessera[data-stato="ok"] { border-left-color: var(--d-buono); }
+.dz-tessera[data-stato="corso"] { border-left-style: dashed; }
 .dz-tessera[data-stato="sotto"], .dz-tessera[data-stato="sopra"] { border-left-color: var(--d-serio); }
 .dz-tessera .e, .dz-riga-quote .e { font-size: .8rem; color: var(--tenue); }
 .dz-tessera .v { font-size: 1.55rem; font-weight: 650; line-height: 1.15; letter-spacing: -.01em; }
@@ -134,6 +142,10 @@
 /* peso */
 .dz-lettura { margin: 0; font-size: .95rem; color: var(--tenue); }
 .dz-lettura b { font-size: 2.3rem; font-weight: 650; letter-spacing: -.02em; color: var(--inchiostro); line-height: 1; }
+.dz-lettura small { font-size: .8rem; }
+.dz-misurato { margin: 0 0 10px; font-size: .88rem; color: var(--tenue); }
+.dz-misurato b { color: var(--inchiostro); font-weight: 650; }
+.dz-misurato small { font-size: .8rem; }
 .dz-peso-testa { margin-bottom: 10px; } .dz-peso-testa .dz-piccolo { margin-top: 2px; }
 .dz-peso-testa .dz-piccolo b { color: var(--inchiostro); }
 .dz-elenco, .dz-fatti { margin: 10px 0 0; }
@@ -214,14 +226,47 @@ button.gc b { font-weight: 700; }
 .dz-pasto .mac { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 0 0; font-size: .8rem; color: var(--tenue); }
 .dz-pasto .mac b { color: var(--inchiostro); font-weight: 600; }
 
+/* pasti del CSV: una riga per pasto; 0 = non consumato, trattino = non ancora registrato */
+.dz-pasti-csv { display: grid; gap: 2px; }
+.dz-pcsv { display: grid; grid-template-columns: 6.2rem minmax(40px, 1fr) 5.4rem; align-items: baseline; gap: 2px 12px; padding: 7px 0; border-top: 1px solid var(--d-griglia); }
+.dz-pcsv .e { font: italic 600 1.02rem var(--scrittura); }
+.dz-pcsv .quota { align-self: center; height: 4px; border-radius: 2px; background: var(--d-pista); }
+.dz-pcsv .quota i { display: block; height: 100%; border-radius: 2px; background: var(--d1); }
+.dz-pcsv .k { text-align: right; white-space: nowrap; }
+.dz-pcsv .k small { font-weight: 400; color: var(--tenue); }
+.dz-pcsv .n { grid-column: 2 / -1; font-size: .78rem; color: var(--tenue); }
+.dz-pcsv.manca .e, .dz-pcsv.manca .k { color: var(--tenue); }
+.dz-pcsv.zero .k { color: var(--tenue); }
+
+/* la giornata in corso: un progressivo, con il contorno tratteggiato come il timbro */
+.dz-progressivo { margin: 0 0 16px; padding: 11px 14px 9px; border: 1.5px dashed var(--filo); border-radius: 8px; }
+.dz-progressivo .r { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.dz-progressivo .e { font-size: .86rem; color: var(--tenue); }
+.dz-progressivo .v { font-weight: 650; font-size: 1.2rem; }
+.dz-progressivo .v small { font-size: .8rem; font-weight: 400; color: var(--tenue); }
+.dz-progressivo .pista { position: relative; height: 8px; border-radius: 4px; background: var(--d-pista); margin: 6px 0 5px; overflow: visible; }
+.dz-progressivo .pieno { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--d1); opacity: .45; }
+.dz-progressivo .segno-soglia { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--inchiostro); opacity: .7; }
+.dz-progressivo .n { margin: 0; font-size: .82rem; color: var(--tenue); }
+.dz-progressivo .dz-piccolo { margin: 3px 0 0; }
+
+.dz-lista-giorni { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.dz-lista-giorni button[aria-current] { font-weight: 700; }
+.dz-doc > .dz-nota.grande:first-of-type { margin-top: 6px; }
+.dz-nota > summary small { color: var(--tenue); font-weight: 400; margin-left: 6px; }
+
 .dz-nota { margin-top: 8px; }
 .dz-nota > summary { cursor: pointer; font-size: .84rem; color: var(--tenue); padding: 3px 0; width: fit-content; }
 .dz-nota.grande { margin-top: 0; border-top: 1px solid var(--d-griglia); }
 .dz-giorno > .dz-nota.grande { margin-top: 18px; }
 .dz-nota.grande > summary { font: 600 .92rem var(--comandi); color: var(--inchiostro); padding: 10px 0; width: auto; }
 .dz-prosa { font-size: .9rem; line-height: 1.5; max-width: 62rem; overflow-wrap: anywhere; }
+.dz-prosa h1 { margin: 2px 0 8px; font: 650 1.04rem var(--comandi); letter-spacing: 0; }
+.dz-prosa h2 { margin: 12px 0 4px; font: italic 600 1.08rem var(--scrittura); }
+.dz-prosa h3, .dz-prosa h4 { margin: 10px 0 3px; font: 600 .92rem var(--comandi); }
 .dz-prosa p { margin: 0 0 8px; } .dz-prosa ul, .dz-prosa ol { margin: 0 0 8px; padding-left: 1.25em; } .dz-prosa li { margin: 2px 0; }
 .dz-scorri { overflow-x: auto; }
+@media (max-width: 619px) { .dz-misure td.k small { display: block; } }
 .dz-tab { border-collapse: collapse; font-size: .86rem; width: 100%; margin: 6px 0; }
 .dz-tab th { text-align: left; font-weight: 600; color: var(--tenue); font-size: .78rem; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--d-base); white-space: nowrap; }
 .dz-tab td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--d-griglia); white-space: nowrap; }

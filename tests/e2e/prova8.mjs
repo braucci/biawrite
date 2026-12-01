@@ -1,6 +1,6 @@
 /* Collaudo 8 — il diario alimentare: cartella fissa, cockpit, calendario, giorno, file, repository.
  * Il diario usato qui è inventato (diario-finto.mjs). */
-import { chromium, servi, pausa, finche, verifica, esito, RADICE, AVVIO, GitHubFinto, dispositivo, collega, attendiOk } from './lib.mjs';
+import { chromium, servi, pausa, finche, verifica, esito, RADICE, AVVIO, GitHubFinto, dispositivo, collega, attendiOk, cartellaDiario } from './lib.mjs';
 import { diarioFinto, piu } from './diario-finto.mjs';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 
@@ -20,10 +20,10 @@ const media = a => a.reduce((s, x) => s + x, 0) / a.length;
 const it0 = v => Math.round(v).toLocaleString('it-IT');
 
 /* il campo di scelta del file: nei collaudi si usa sempre quello classico, salvo dove si prova il file ricordato */
-const senzaFSA = ctx => ctx.addInitScript(() => { if (!window.__fsa) window.showOpenFilePicker = undefined; });
+const senzaFSA = ctx => ctx.addInitScript(() => { if (!window.__fsa) { window.showOpenFilePicker = undefined; window.showDirectoryPicker = undefined; } });
 async function carica(p, testo, nome = 'diario-alimentare.md', tocco = false) {
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), tocco ? p.tap('#diario [data-a="aggiorna"]') : p.click('#diario [data-a="aggiorna"]')]);
-  await fc.setFiles({ name: nome, mimeType: 'text/markdown', buffer: Buffer.from(testo) });
+  await fc.setFiles(cartellaDiario({ [nome]: testo }));                  // il campo di scelta ora prende una cartella
 }
 const luogo = p => p.textContent('#luogo');
 const vista = p => p.evaluate(() => document.querySelector('#app').dataset.vista);
@@ -190,17 +190,17 @@ const scrivi = t => C.p.evaluate(async t => { window.__collaudo = true; const d 
 await scrivi(F1.testo);
 await C.ctx.addInitScript(() => {
   window.__permessi = []; window.__scritture = 0;                         // ciò che l'app chiede al file, per la prova della sola lettura
-  const rp = FileSystemFileHandle.prototype.requestPermission, cw = FileSystemFileHandle.prototype.createWritable;
-  FileSystemFileHandle.prototype.requestPermission = function (o) { window.__permessi.push((o && o.mode) || 'read'); return rp.call(this, o); };
+  const rp = FileSystemDirectoryHandle.prototype.requestPermission, cw = FileSystemFileHandle.prototype.createWritable;
+  FileSystemDirectoryHandle.prototype.requestPermission = function (o) { window.__permessi.push((o && o.mode) || 'read'); return rp.call(this, o); };
   FileSystemFileHandle.prototype.createWritable = function (...a) { if (!window.__collaudo) window.__scritture++; return cw.apply(this, a); };
-  window.showOpenFilePicker = async o => { window.__scelte = (window.__scelte || 0) + 1; window.__modo = (o && o.mode) || 'read'; const d = await navigator.storage.getDirectory(); return [await d.getFileHandle('diario-alimentare.md')]; };
+  window.showDirectoryPicker = async o => { window.__scelte = (window.__scelte || 0) + 1; window.__modo = (o && o.mode) || 'read'; return navigator.storage.getDirectory(); };
 });
 await C.p.reload();
 await C.p.click('.pl-diario'); await finche(async () => (await vista(C.p)) === 'diario', 3000);
 await C.p.click('#diario [data-a="aggiorna"]');
 await finche(async () => (await C.p.locator('#diario .dz-andamento').count()) === 1, 5000);
 const c1 = await C.p.evaluate(() => ({ n: BiaCruscotto.modello?.giorni.length, tasto: document.querySelector('#diario [data-a="aggiorna"]').textContent, scelte: window.__scelte }));
-verifica(c1.n === A1.length && c1.tasto === 'Rileggi il file' && c1.scelte === 1 && await C.p.evaluate(() => window.__modo) === 'read', 'scelto una volta, il file viene ricordato', c1);
+verifica(c1.n === A1.length && c1.tasto === 'Rileggi il diario' && c1.scelte === 1 && await C.p.evaluate(() => window.__modo) === 'read', 'scelta una volta, la cartella viene ricordata', c1);
 await pausa(30); await scrivi(F2.testo);
 await C.p.click('#indietro'); await finche(async () => (await vista(C.p)) === 'bacheca', 3000);
 await C.p.click('.pl-diario');
@@ -210,7 +210,7 @@ await C.p.reload(); await finche(async () => (await C.p.locator('#diario .dz-and
 await pausa(30); await scrivi(F1.testo);
 await C.p.click('#diario [data-a="aggiorna"]');
 await finche(() => C.p.evaluate(n => BiaCruscotto.modello.giorni.length === n, A1.length), 5000);
-verifica(await C.p.evaluate(() => BiaCruscotto.modello.giorni.length) === A1.length && !(await C.p.evaluate(() => window.__scelte)), 'il ricordo del file resiste alla chiusura dell\'app; «Rileggi il file» lo rilegge subito');
+verifica(await C.p.evaluate(() => BiaCruscotto.modello.giorni.length) === A1.length && !(await C.p.evaluate(() => window.__scelte)), 'il ricordo del file resiste alla chiusura dell\'app; «Rileggi il diario» lo rilegge subito');
 verifica(await C.p.evaluate(() => BiaWrite.stato()) === 'locale', 'il diario funziona anche senza GitHub, solo su questo dispositivo');
 
 console.log('G2. Sola lettura: BiaWrite non può modificare il diario');
@@ -223,7 +223,7 @@ const dopo = await leggiFile();
 verifica(dopo.t === prima.t && dopo.t === F1.testo && dopo.m === prima.m, 'dopo l\'uso il file è identico: stesso contenuto, stessa data di modifica');
 verifica(dopo.scritture === 0 && dopo.permessi.every(m => m === 'read'), 'l\'app non apre mai il file in scrittura e non ne chiede mai il permesso', { scritture: dopo.scritture, permessi: dopo.permessi });
 const codice = ['diario.js', 'cruscotto.js'].map(f => fs.readFileSync(path.join(RADICE, f), 'utf8')).join('\n');
-verifica(!/createWritable|showSaveFilePicker|mode:\s*'readwrite'|\.truncate\(|\.move\(/.test(codice) && /showOpenFilePicker\(\{[^}]*mode: 'read'/.test(codice), 'nel codice del modulo non esiste alcuna chiamata che scriva un file: il file si apre in modalità «read»');
+verifica(!/createWritable|showSaveFilePicker|mode:\s*'readwrite'|\.truncate\(|\.move\(/.test(codice) && /showDirectoryPicker\(\{[^}]*mode: 'read'/.test(codice), 'nel codice del modulo non esiste alcuna chiamata che scriva un file: il file si apre in modalità «read»');
 const comandi = await C.p.evaluate(() => ({ campi: document.querySelectorAll('#diario input, #diario textarea, #diario select, #diario [contenteditable]').length, tasti: [...document.querySelectorAll('#diario button')].map(b => (b.dataset.a || (b.dataset.giorno !== undefined ? 'giorno' : b.textContent.trim()))).filter((x, i, a) => a.indexOf(x) === i), sola: document.querySelector('.dz-sola')?.textContent }));
 verifica(comandi.campi === 0 && comandi.tasti.every(t => ['aggiorna', 'periodo', 'mese', 'giorno'].includes(t)) && comandi.sola === 'sola lettura', 'nel cockpit non c\'è nulla con cui scrivere: solo leggere il file, scegliere il periodo, il mese e il giorno', comandi);
 await C.ctx.close(); fs.rmSync(profilo, { recursive: true, force: true });
@@ -232,7 +232,7 @@ console.log('H. Un file ostile non fa danni');
 const cattivo = F1.testo.replace('| Latte parz. scremato (*) |', '| Latte <img src=x onerror="window.__colpito=1"> <script>window.__colpito=2</script> |').replace('- Bere con regolarità.', '- Bere <a href="javascript:window.__colpito=3">qui</a> <img src=x onerror="window.__colpito=4">.');
 await p.click('.pl-diario'); await finche(async () => (await vista(p)) === 'diario', 3000);
 await carica(p, cattivo);
-await finche(() => p.evaluate(() => /onerror/.test(BiaCruscotto.stato().testo)), 4000);
+await finche(() => p.evaluate(() => /onerror/.test(BiaCruscotto.stato().file['diario-alimentare.md'] || '')), 4000);
 await pausa(500);
 const h = await p.evaluate(() => ({ colpito: window.__colpito || 0, gestori: document.querySelectorAll('#diario [onerror], #diario script, #diario a[href^="javascript"]').length, testo: document.querySelector('.dz-pasto td').textContent }));
 verifica(h.colpito === 0 && h.gestori === 0 && /onerror/.test(h.testo), 'codice nascosto nel file non viene eseguito: resta testo', h);
@@ -249,7 +249,7 @@ await pausa(4500); await p.click('#stato'); await pausa(1200);
 verifica(await p.evaluate(() => BiaCruscotto.modello.giorni.length) === F2.attesi.length && G.file().get(PERCORSO) === F1.testo && G.commitFatti === commitPrima && await p.evaluate(() => BiaWrite.stato()) === 'ok', 'con «solo su questo dispositivo» il diario si legge qui e nel repository non viene scritto nulla');
 G.daFuori(f => f.scrivi(PERCORSO, cattivo), 'altro diario nel repository');
 await p.click('#stato'); await pausa(1500);
-verifica(await p.evaluate(() => BiaCruscotto.modello.giorni.length) === F2.attesi.length && !(await p.evaluate(() => /onerror/.test(BiaCruscotto.stato().testo))), 'e nulla viene ricevuto dal repository');
+verifica(await p.evaluate(() => BiaCruscotto.modello.giorni.length) === F2.attesi.length && !(await p.evaluate(() => /onerror/.test(BiaCruscotto.stato().file['diario-alimentare.md'] || ''))), 'e nulla viene ricevuto dal repository');
 await copia('si');
 await finche(() => G.file().get(PERCORSO) === F2.testo, 10000);
 verifica(G.file().get(PERCORSO) === F2.testo, 'rimessa la copia, ciò che è stato letto qui sale');

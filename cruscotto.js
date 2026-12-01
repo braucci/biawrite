@@ -399,7 +399,10 @@
     const pts = tutte.filter(m => m.data >= inizio);
     const tend = pts.filter(m => m.tendenza != null);
     const fineDati = pts[pts.length - 1].data;
-    const fine = [piu(inizio, 56), piu(fineDati, 10), oggi()].sort().pop();
+    // L'orizzonte segue i dati: le pesate occupano circa i due terzi della larghezza (con un minimo di tre settimane, perché
+    // si veda anche il piano). Prima era sempre di otto settimane e le prime pesate si ammassavano a sinistra.
+    const durata = Math.max(1, tra(inizio, fineDati));
+    const fine = [piu(inizio, Math.max(21, Math.ceil(durata / 0.62))), piu(fineDati, 10), oggi()].sort().pop();
     const giorni = Math.max(1, tra(inizio, fine));
     const piano = d => (r.ritmo && r.peso != null ? Math.max(r.pesoObiettivo || 0, r.peso - r.ritmo * tra(inizio, d) / 7) : null);
     const valori = [];
@@ -407,8 +410,12 @@
     if (piano(fine) != null) valori.push(piano(fine), r.peso);
     let lo = Math.floor(Math.min(...valori) - 1), hi = Math.ceil(Math.max(...valori) + 1);
     if (hi - lo < 4) { lo -= 1; hi += 1; }
-    const L = 40, R = 62, T = 14, B = 26, H = 180;
-    const x = d => L + (W - L - R) * tra(inizio, d) / giorni;
+    const L = 40, R = 62, T = 14, B = 26, H = 180, X0 = L + 12;                  // X0: la prima pesata non tocca i numeri dell'asse
+    const x = d => X0 + (W - X0 - R) * tra(inizio, d) / giorni;
+    // distanza minima tra due pesate vicine: i segni si rimpiccioliscono, fino a un minimo, invece di sovrapporsi
+    let vicina = 28;
+    for (let i = 1; i < pts.length; i++) vicina = Math.min(vicina, x(pts[i].data) - x(pts[i - 1].data));
+    const rt = Math.max(2.5, Math.min(5, vicina / 2.3)), rm = Math.max(2, rt - 0.5), rd = Math.min(6.5, rt + 1.5);
     const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
     const passo = hi - lo > 12 ? 5 : hi - lo > 6 ? 2 : 1;
     let s = '<svg class="dz-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Peso nel tempo: tendenza a digiuno, valori misurati o dichiarati e linea del piano">';
@@ -425,17 +432,20 @@
       if (diverso(m)) {
         const cx = x(m.data), cy = y(m.peso);
         s += m.fonte === 'dichiarato'
-          ? '<path class="pu dich" d="M' + cx + ' ' + (cy - 6.5) + ' l6.5 6.5 l-6.5 6.5 l-6.5 -6.5 Z"/>'
-          : '<circle class="pu mis" cx="' + cx + '" cy="' + cy + '" r="4.5"/>';
+          ? '<path class="pu dich" d="M' + cx + ' ' + (cy - rd) + ' l' + rd + ' ' + rd + ' l-' + rd + ' ' + rd + ' l-' + rd + ' -' + rd + ' Z"/>'
+          : '<circle class="pu mis" cx="' + cx + '" cy="' + cy + '" r="' + rm + '"/>';
       }
     }
-    for (const m of tend) s += '<circle class="pu" cx="' + x(m.data) + '" cy="' + y(m.tendenza) + '" r="5"/>';
+    for (const m of tend) s += '<circle class="pu" cx="' + x(m.data) + '" cy="' + y(m.tendenza) + '" r="' + rt + '"/>';
     const u = tend.length ? tend[tend.length - 1] : pts.filter(m => m.peso != null).pop();
-    if (u) { const v = u.tendenza != null ? u.tendenza : u.peso; s += '<text class="va" x="' + Math.min(W - R - 4, x(u.data) + 9) + '" y="' + (y(v) - 9) + '">' + n1(v) + ' kg</text>'; }
-    s += '<text class="as" x="' + L + '" y="' + (H - 6) + '">' + esc(corta(inizio)) + '</text><text class="as" x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">' + esc(corta(fine)) + '</text>';
+    if (u) { const v = u.tendenza != null ? u.tendenza : u.peso; s += '<text class="va" x="' + Math.min(W - R - 4, x(u.data) + rt + 6) + '" y="' + (y(v) + 4) + '">' + n1(v) + ' kg</text>'; }
+    // asse dei giorni: l'inizio, la fine e, in mezzo, una data ogni 1, 2, 4… settimane (la più fitta che lasci almeno 50 px)
+    const tacca = (d, ancora) => '<line class="base" x1="' + x(d) + '" x2="' + x(d) + '" y1="' + (H - B) + '" y2="' + (H - B + 4) + '"/><text class="as" x="' + x(d) + '" y="' + (H - 6) + '" text-anchor="' + ancora + '">' + esc(corta(d)) + '</text>';
+    const settimane = [1, 2, 4, 8, 16].find(k => (W - X0 - R) * 7 * k / giorni >= 50) || 32;
+    s += tacca(inizio, 'middle');
+    for (let k = 7 * settimane; k < giorni; k += 7 * settimane) { const d = piu(inizio, k); if (x(d) + 44 <= W - R) s += tacca(d, 'middle'); }
+    s += tacca(fine, 'middle');
     // bersagli: una fascia verticale per pesata, mai più larga della distanza dalla vicina (così non si coprono)
-    let vicina = 28;
-    for (let i = 1; i < pts.length; i++) vicina = Math.min(vicina, x(pts[i].data) - x(pts[i - 1].data));
     const lar = Math.max(6, vicina);
     for (const m of pts) {
       s += '<rect class="tocco" data-peso="' + m.data + '" x="' + (x(m.data) - lar / 2) + '" y="' + T + '" width="' + lar + '" height="' + (H - T - B) + '" tabindex="0" role="img" aria-label="' + escA(media(m.data) + ': ' + descrizionePeso(m)) + '"/>';

@@ -1,5 +1,20 @@
 # Registro delle modifiche
 
+## 1.10.1 — 1° dicembre 2026
+
+Il grafico del peso, con i dati reali del diario (sei pesate in dodici giorni), era poco leggibile.
+
+- **L'orizzonte segue i dati.** Prima il grafico copriva sempre almeno otto settimane: con undici giorni di pesate tutto
+  si ammassava nel quinto di sinistra (circa 4 px al giorno) e le pesate del 29/11, 30/11 e 1/12 si sovrapponevano.
+  Ora le pesate occupano circa i due terzi della larghezza (minimo tre settimane, così si vede anche il piano).
+- **Segni che non si coprono.** Il raggio dei punti si adatta alla distanza tra pesate vicine (da 5 a 2,5 px).
+- **Il primo segno non tocca l'asse.** Il rombo del peso dichiarato (20/11, 108 kg) cadeva sul numero «108».
+  Tra l'asse e la prima pesata c'è ora un piccolo scarto.
+- **Asse dei giorni.** Oltre alle due date estreme, una data ogni 1, 2, 4… settimane, con una tacca, senza sovrapporsi.
+- **Etichetta dell'ultimo valore** a destra del punto e alla sua stessa altezza (prima più in alto, vicina al cerchio vuoto
+  della misura dopo colazione).
+- Collaudo 14: cinque verifiche nuove sul grafico (segni, rombo, etichetta, date, orizzonte); falliscono sulla 1.10.0.
+
 ## 1.10.0 — 1° dicembre 2026
 
 Il diario alimentare cambia formato: al posto del file unico `diario-alimentare.md`, una cartella

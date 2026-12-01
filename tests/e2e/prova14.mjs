@@ -79,6 +79,26 @@ const pe = await p.evaluate(() => {
 verifica(/104,3\s*kg\s*a digiuno/.test(pe.t) && /stimato 1 dicembre/.test(pe.t) && /−3,7 kg/.test(pe.t), 'in testa la tendenza a digiuno (stimata), con la variazione dall\'inizio', pe.t.slice(0, 200));
 verifica(/Ultima misura, 1 dicembre: 104,8 kg dopo colazione/.test(pe.t), 'il valore misurato si vede sempre, con le condizioni', pe.t.slice(0, 300));
 verifica(pe.tendenza === 5 && pe.misurati === 5 && pe.dich === 1 && pe.linea && pe.piano, 'grafico: cinque punti di tendenza, cinque misurati in altre condizioni, un rombo per il peso dichiarato', pe);
+/* leggibilità del grafico (1.10.1): i segni non si sovrappongono, il rombo non tocca i numeri dell'asse, l'asse ha le date, l'etichetta non copre nulla */
+const gr = await p.evaluate(() => {
+  const s = document.querySelector('[data-grafico="peso"] svg'), seg = [...s.querySelectorAll('.pu')].map(e => { const b = e.getBBox(); return { x: b.x, y: b.y, w: b.width, h: b.height, mis: e.classList.contains('mis') }; });
+  const cx = b => b.x + b.w / 2, cy = b => b.y + b.h / 2, ri = b => b.w / 2;
+  let sovrap = 0;
+  for (let i = 0; i < seg.length; i++) for (let j = i + 1; j < seg.length; j++) if (Math.hypot(cx(seg[i]) - cx(seg[j]), cy(seg[i]) - cy(seg[j])) < ri(seg[i]) + ri(seg[j]) - 0.01) sovrap++;
+  const num = [...s.querySelectorAll('text.as')].filter(t => t.getAttribute('text-anchor') === 'end').map(t => t.getBBox());       // i numeri dell'asse verticale
+  const rombo = s.querySelector('path.pu.dich').getBBox(), et = s.querySelector('text.va').getBBox();
+  const tocca = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const date = [...s.querySelectorAll('text.as')].filter(t => t.getAttribute('text-anchor') === 'middle').map(t => ({ t: t.textContent, b: t.getBBox() }));
+  let datiSovrapposte = 0;
+  for (let i = 1; i < date.length; i++) if (date[i].b.x < date[i - 1].b.x + date[i - 1].b.width + 4) datiSovrapposte++;
+  return { sovrap, rombo: num.some(n => tocca(n, rombo)), etichetta: [...s.querySelectorAll('.pu')].some(e => tocca(e.getBBox(), et)), date: date.map(d => d.t), datiSovrapposte,
+    x0: rombo.x, occupa: (Math.max(...[...s.querySelectorAll('.pu')].map(e => e.getBBox().x + e.getBBox().width)) - Math.min(...[...s.querySelectorAll('.pu')].map(e => e.getBBox().x))) / (s.querySelector('.piano').getBBox().x + s.querySelector('.piano').getBBox().width - s.querySelector('.piano').getBBox().x) };
+});
+verifica(gr.sovrap === 0, 'grafico del peso: nessun segno ne copre un altro', gr);
+verifica(!gr.rombo && gr.x0 > 36, 'il rombo del peso dichiarato non tocca i numeri dell\'asse', gr);
+verifica(!gr.etichetta, 'l\'etichetta dell\'ultimo valore non copre nessun segno', gr);
+verifica(gr.date.length >= 3 && gr.datiSovrapposte === 0 && gr.date[0] === '20 nov', 'l\'asse ha l\'inizio, la fine e date intermedie senza sovrapposizioni', gr.date);
+verifica(gr.occupa > 0.5, 'l\'orizzonte segue i dati: le pesate occupano più della metà della larghezza del grafico (prima un quinto)', gr.occupa);
 verifica(pe.leg.some(x => /tendenza a digiuno/.test(x)) && pe.leg.some(x => /misurato in altre condizioni/.test(x)) && pe.leg.some(x => /dichiarato/.test(x)), 'la legenda spiega i tre segni (non solo colore)', pe.leg);
 verifica(/BMI/.test(pe.t) && /Da perdere/.test(pe.t) && /19,3 kg/.test(pe.t), 'BMI e chili da perdere si contano sulla tendenza (104,3 − 85)', pe.t.slice(0, 500));
 verifica(/Misure registrate/.test(pe.t) && /108 kg\s*dichiarato, non standard/.test(pe.t) && /A digiuno/.test(pe.t), 'nella tabella delle misure il 20/11 resta riconoscibile come dichiarato', pe.t.slice(-400));

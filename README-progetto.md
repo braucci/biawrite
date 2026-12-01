@@ -405,7 +405,7 @@ del peso, valori fissi, cartella e ripiego sul vecchio file).
 ```sh
 cd tests/e2e
 npm install playwright && npx playwright install chromium
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do node prova$n.mjs || break; done
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do node prova$n.mjs || break; done
 ```
 
 `lib.mjs` contiene un **GitHub simulato** (oggetti git in memoria, ramo con controllo di avanzamento,
@@ -443,11 +443,12 @@ scrittore di archivi zip.
   lettura (stessi byte dopo l'uso, nessun permesso di scrittura chiesto, nessuna API di scrittura nel sorgente, nessun
   campo nel cockpit); copia su GitHub esclusa e rimessa; file ostile; notte; stampa.
 
-- `prova14.mjs` (54 verifiche): il formato a più file del 1° dicembre 2026 (`diario-cartella.mjs`: il CSV di esempio, il
+- `prova14.mjs` (59 verifiche): il formato a più file del 1° dicembre 2026 (`diario-cartella.mjs`: il CSV di esempio, il
   pacchetto di file, un secondo CSV e un secondo Markdown) — A) i numeri del cruscotto contro i valori
   attesi (deficit 11-30 = 784 e 11-20 = 715, media 23–29/11 = 1519,4 su sette giorni chiusi, il 1° dicembre fuori da
   medie e conteggi); B) quadro e giornata in corso a parte; C) peso: tendenza a digiuno, misura con le condizioni,
-  peso dichiarato riconoscibile, fasce di tocco; D) giorno, pasti (0 = non consumato, trattino = non registrato) e
+  peso dichiarato riconoscibile, fasce di tocco, leggibilità del grafico (segni che non si coprono, rombo staccato
+  dall'asse, date sull'asse, etichetta libera, orizzonte che segue i dati); D) giorno, pasti (0 = non consumato, trattino = non registrato) e
   dettaglio dal `.md`; E) documenti ed elenco dei giorni; F) campo di scelta della cartella; G) ripiego sul vecchio
   file; H) cartella ricordata con un riferimento finto (si rileggono solo i file cambiati); I) GitHub con due
   dispositivi — invio file per file, file dei giorni scaricati al bisogno, modifica da fuori.

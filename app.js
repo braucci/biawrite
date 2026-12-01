@@ -8,7 +8,7 @@
 (() => {
   'use strict';
 
-  const VERSIONE = '1.9.3';
+  const VERSIONE = '1.10.0';
   const CFG = Object.assign({ repository: 'biawrite-note', cartella: 'note' }, window.BIAWRITE_CONFIG || {});
   const COLORI = ['giallo', 'arancio', 'rosa', 'lilla', 'azzurro', 'verde', 'carta', 'grigio'];
   const NOMI_COLORI = { giallo: 'Giallo', arancio: 'Arancio', rosa: 'Rosa', lilla: 'Lilla', azzurro: 'Azzurro', verde: 'Verde', carta: 'Bianco', grigio: 'Grigio' };
@@ -18,7 +18,7 @@
   const Core = window.BiaCore, Arch = window.BiaArchivio, Imp = window.BiaImporta;
   const Meteo = window.BiaMeteo || null;                         // modulo «meteo» della plancia (facoltativo)
   const Cru = window.BiaCruscotto || null;                       // modulo «diario alimentare» (facoltativo)
-  const CARTELLA_DIARIO = String(CFG.diario || 'diario'), PERCORSO_DIARIO = CARTELLA_DIARIO + '/diario-alimentare.md';
+  const CARTELLA_DIARIO = String(CFG.diario || 'diario');
   const { esc, escA } = Core;
   const $ = (s, r) => (r || document).querySelector(s);
   const app = $('#app'), elNote = $('#note'), elVuoto = $('#vuoto'), elCerca = $('#cerca'), elStato = $('#stato');
@@ -1044,22 +1044,33 @@
     return 'BiaWrite: aggiorna ' + fatti.length + ' note';
   }
 
-  /* Il diario viaggia nello stesso repository privato, in una cartella sua (fuori da quella delle note):
-   * ciò che è stato caricato qui da un file sale; altrimenti vale la copia del repository. */
+  /* Il diario viaggia nello stesso repository privato, in una cartella sua (fuori da quella delle note), con la
+   * stessa struttura della cartella d'origine: giornaliero.csv, riferimento.md, giorni/AAAA-MM-GG.md, settimane-AAAA.md,
+   * prodotti.md (e il vecchio diario-alimentare.md). Ciò che è stato letto qui da una cartella sale, file per file, solo
+   * se è diverso da quello del repository; altrimenti arriva ciò che nel repository è diverso da qui. I file dei giorni
+   * non si scaricano tutti: si prendono al bisogno (Cru.carica). Nel repository non si cancella mai nulla. */
+  const RE_FILE_DIARIO = /^(?:giornaliero\.csv|riferimento\.md|prodotti\.md|diario-alimentare\.md|settimane-\d{4}\.md|giorni\/\d{4}-\d{2}-\d{2}\.md)$/;
+  function diarioRemoto(ist) {
+    const m = {}, pre = CARTELLA_DIARIO + '/';
+    if (ist.altri) for (const [p, sha] of ist.altri) if (p.startsWith(pre) && RE_FILE_DIARIO.test(p.slice(pre.length))) m[p.slice(pre.length)] = sha;
+    return m;
+  }
   async function sincronizzaDiario(ist) {
     if (!Cru || !copiaDiario()) return null;
-    const d = Cru.stato(), remoto = ist.altri && ist.altri.get(PERCORSO_DIARIO);
-    if (d.sporco && d.testo) {
-      if (remoto !== d.sha) {
-        const nuovo = await arch.scrivi(ist, [{ percorso: PERCORSO_DIARIO, contenuto: d.testo }], ist.indice, 'BiaWrite: aggiorna il diario alimentare');
-        await Cru.segnaInviato();
-        return nuovo;
-      }
+    const d = Cru.stato(), remoti = diarioRemoto(ist), locali = Object.keys(d.file);
+    if (d.sporco && locali.length) {
+      const mod = locali.filter(p => remoti[p] !== d.shas[p]).map(p => ({ percorso: CARTELLA_DIARIO + '/' + p, contenuto: d.file[p] }));
       await Cru.segnaInviato();
-    } else if (remoto && remoto !== d.sha) {
-      try { await Cru.imposta(await arch.leggi(remoto), { origine: 'remoto', sha: remoto }); }
-      catch (e) { if (e instanceof Arch.Errore) throw e; console.warn('diario', e); }           // file non leggibile come diario: si lascia stare
+      if (!mod.length) return null;
+      return arch.scrivi(ist, mod, ist.indice, 'BiaWrite: aggiorna il diario alimentare' + (mod.length > 1 ? ' (' + mod.length + ' file)' : ''));
     }
+    const diversi = Object.keys(remoti).filter(p => remoti[p] !== d.shas[p]);
+    if (!diversi.length) return null;
+    try {
+      const scaricati = {};
+      for (const p of diversi) if (!p.startsWith('giorni/')) scaricati[p] = await arch.leggi(remoti[p]);      // i giorni, al bisogno
+      await Cru.impostaRemoto(scaricati, remoti);
+    } catch (e) { if (e instanceof Arch.Errore) throw e; console.warn('diario', e); }                    // file non leggibile come diario: si lascia stare
     return null;
   }
 
@@ -1644,7 +1655,7 @@
       '<div class="fila"><select class="campo" id="ordine" aria-label="Bacheca"><option value="mesi">Bacheca in cartelle, una per mese</option><option value="tutte">Bacheca con tutte le note insieme</option></select></div>' +
       (Cru ? '<div class="fila"><select class="campo" id="mostra-diario" aria-label="Diario alimentare"><option value="si">Pulsante «Diario alimentare» sulla plancia</option><option value="no">Senza il diario alimentare</option></select></div>' +
         '<div class="fila"><select class="campo" id="copia-diario" aria-label="Copia del diario"><option value="si">Diario: copia nel repository privato, per gli altri dispositivi</option><option value="no">Diario: solo su questo dispositivo, nessuna copia</option></select></div>' +
-        '<p class="nota-bene">Il file del diario è sempre e solo letto: BiaWrite non lo può modificare.</p>' : '') +
+        '<p class="nota-bene">I file del diario sono sempre e solo letti: BiaWrite non li può modificare.</p>' : '') +
       (Meteo ? '<h3>Meteo</h3>' +
         '<div class="fila"><input class="campo" id="meteo-cerca" type="search" placeholder="Località, per esempio Napoli" aria-label="Località per il meteo" autocomplete="off"><button class="tasto bordo" id="meteo-trova">Cerca</button></div>' +
         '<div id="meteo-esiti" class="esiti" aria-live="polite"></div>' +
@@ -1827,7 +1838,7 @@
     const nelDiario = !!(st && st.diario && Cru);
     if (st && st.cartella && perMesi()) cartellaAperta = st.cartella; else if (!nelDiario) history.replaceState({ bacheca: true }, '');
     // il diario si carica intanto che si leggono le note: l'avvio non aspetta un'operazione in più
-    const prontoDiario = Cru ? Cru.avvia({ avviso, sha: Arch.shaBlob, alCambio: c => { if (c.daInviare) { aggiornaStato(); sync(); } else if (vista() === 'bacheca' && menu.hidden) disegna(); } }).catch(() => {}) : null;
+    const prontoDiario = Cru ? Cru.avvia({ avviso, sha: Arch.shaBlob, scarica: async (percorso, sha) => (arch && collegato() ? arch.leggi(sha) : null), alCambio: c => { if (c.daInviare) { aggiornaStato(); sync(); } else if (vista() === 'bacheca' && menu.hidden) disegna(); } }).catch(() => {}) : null;
     let tutte = [];
     try { tutte = (await DB.tutte()) || []; } catch (e) { console.warn('archivio', e); }
     tutte.forEach(n => {

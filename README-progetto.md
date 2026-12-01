@@ -12,8 +12,8 @@
 | `app.js` | **applicazione**: bacheca, editor, archivio locale, sincronizzazione, blocco, importazione |
 | `stile.css` | l'aspetto della bacheca nei due stili (scrivania e terminale): plancia, cartelle, formati dei foglietti |
 | `meteo.js` | **meteo della plancia**: richiesta a Open-Meteo, memoria dell'ultima risposta, icone, ricerca delle località |
-| `diario.js` | **diario alimentare, lettore**: dal Markdown del diario al modello (giorni, pasti, macronutrienti, misure) e agli indicatori. Nessuna interfaccia |
-| `cruscotto.js`, `diario.css` | **diario alimentare, cockpit**: grafici SVG, calendario, giorno; copia locale del file e file ricordato |
+| `diario.js` | **diario alimentare, lettore**: dalla cartella (`giornaliero.csv`, `riferimento.md`; ripiego sul vecchio Markdown) al modello (giorni, pasti, macronutrienti, misure) e agli indicatori. Nessuna interfaccia, nessuna dipendenza |
+| `cruscotto.js`, `diario.css` | **diario alimentare, cockpit**: grafici SVG, calendario, giorno, documenti; copia locale dei file, cartella ricordata e sincronizzazione file per file |
 | `config.js` | nome proposto per il repository delle note e cartella; **nessun segreto** |
 | `sw.js` | service worker: cache dei file dell'app per l'uso senza rete |
 | `manifest.webmanifest`, `icon*` | installazione sulla schermata Home |
@@ -220,7 +220,9 @@ di ogni script `window.BiaMac`. La webapp lo usa solo se c'è; nel browser nulla
   altrimenti la via consueta del browser.
 - Cockpit: «Leggi / Rileggi il file» chiama `BiaMac.diario()` (il pannello di scelta è quello del Mac, e il
   file lo segue l'app, in sola lettura); l'app consegna il testo con `BiaCruscotto.imposta(testo, {origine:
-  'file', modificato, dimensione})`, che fa le stesse verifiche del file scelto a mano. `imposta` attende
+  'file', modificato, dimensione})`, che fa le stesse verifiche del file scelto a mano. **Dalla 1.10.0 questo è un solo
+  file, cioè il vecchio `diario-alimentare.md`** (ripiego): l'app Mac va ancora adeguata alla cartella (vedi il registro
+  delle modifiche, «Da fare»); l'API della cartella è `BiaCruscotto.impostaCartella(file, opz)` con `file` = percorso→testo. `imposta` attende
   `avvia()`, così una consegna arrivata a pagina appena aperta non viene sovrascritta dallo stato salvato.
 - `BiaWrite.comando(nome)` — `impostazioni`, `sincronizza`, `nuova`, `cerca`, `diario`, `bacheca` — per i
   menu dell'app; restituisce `false` a dispositivo bloccato o per un nome sconosciuto. In `app.js` la
@@ -272,36 +274,78 @@ alterna `<pre>` e `<p>` (`formatBlock`); il motore scrive `<pre>` come blocco re
 
 Modulo facoltativo: se `diario.js` e `cruscotto.js` non sono caricati, `app.js` funziona come prima.
 
-**Flusso dei dati.** Una sola fonte: il file `diario-alimentare.md`, scritto altrove. BiaWrite non lo
+**Flusso dei dati.** Una sola fonte dei numeri: `giornaliero.csv`, nella cartella `diario_alimentare`
+scritta altrove (dal 1° dicembre 2026; prima un unico `diario-alimentare.md`). BiaWrite non la
 modifica e non conserva dati derivati: ogni grandezza del cockpit è ricalcolata dal testo a ogni
-apertura (`BiaDiario.leggi` → `BiaDiario.indicatori`). Così un file corretto a mano corregge tutto.
+apertura (`BiaDiario.leggiCartella` → `BiaDiario.indicatori`). Così un file corretto a mano corregge tutto.
 
 ```
-file scelto / file ricordato ──► copia locale (IndexedDB «biawrite-diario») ──► repository privato
-                                                     ▲                          diario/diario-alimentare.md
-                 altri dispositivi ◄─────────────────┴──────────────────────────────────┘
+cartella scelta / ricordata ──► copia locale (IndexedDB «biawrite-diario») ──► repository privato
+ (o file singoli, o vecchio .md)             ▲                                   diario/<stesso percorso>
+                       altri dispositivi ◄───┴─────────────────────────────────────────┘
 ```
 
-- La copia locale sta in un archivio IndexedDB suo, separato da quello delle note.
-- `archivio.js` accetta `altre: ['diario']`: l'istantanea (che legge comunque tutto l'albero del
-  repository) riporta anche i file di quelle cartelle in `altri`, senza richieste in più. In `giro()`
-  di `app.js`, `sincronizzaDiario` invia il diario se è stato caricato qui da un file (un commit
-  «BiaWrite: aggiorna il diario alimentare»), altrimenti scarica la versione del repository quando il
-  suo sha è diverso da quello locale. Se due dispositivi caricano file diversi, vale l'ultimo a
-  sincronizzare: sono comunque copie dello stesso file.
-- **File ricordato**: dove esiste `showOpenFilePicker` (Chrome, Edge), il riferimento al file è
-  conservato in IndexedDB e riletto all'apertura della cartella e al ritorno sulla scheda, se il
-  permesso è già concesso; «Rileggi il file» lo chiede quando serve. Altrove si usa `<input type=file>`.
+Contenuto della cartella: `giornaliero.csv` (numeri), `riferimento.md` (valori fissi), `giorni/AAAA-MM-GG.md`
+(dettaglio di un giorno, nome = data), `settimane-AAAA.md` e `prodotti.md` (consultazione),
+`diario-alimentare.md` (vecchio file, fermo al 30/11/2026: ripiego).
 
-**Sola lettura, per costruzione.** Il file d'origine non è mai scritto: `<input type=file>` dà un
-oggetto `File` in sola lettura; `showOpenFilePicker` è chiamato con `mode: 'read'` e
-`requestPermission` solo con `{ mode: 'read' }`, sicché `createWritable()` fallirebbe comunque. Nel
-modulo non compare alcuna API di scrittura su file (il collaudo lo verifica sul sorgente e sul file:
-stessi byte e stessa data di modifica dopo l'uso). Il flusso è a senso unico: file → copia locale →
-copia nel repository; nulla torna al file. La copia nel repository si esclude con `S.copiaDiario = 'no'`
-(né invio né ricezione).
+- **Stato del cockpit** (`cruscotto.js`): `st = {file, shas, meta, sporco, modificato, dimensione, origine, quando}`.
+  `file` è percorso→testo; `shas` percorso→sha git (anche dei file non ancora scaricati); `meta`
+  percorso→`dimensione:data` per accorgersi di ciò che è cambiato. I percorsi sono relativi alla cartella
+  (`giornaliero.csv`, `giorni/2026-12-01.md`).
+- **Lettura della cartella.** Con `showDirectoryPicker({id: 'biawrite-diario', mode: 'read'})` (Chrome, Edge) il
+  riferimento è conservato in IndexedDB e riletto all'apertura e al ritorno sulla scheda, se il permesso è già
+  concesso; si rileggono **solo i file cambiati** (dimensione e data). Altrove `<input type=file multiple
+  webkitdirectory>`; i nomi si riconducono agli ultimi due segmenti del percorso, un `AAAA-MM-GG.md` solo è un
+  giorno, un solo `.md` sconosciuto è il vecchio diario. Limiti: 5 MB per file, 60 MB in tutto.
+- **Sincronizzazione.** `archivio.js` accetta `altre: ['diario']`: l'istantanea (che legge comunque tutto l'albero
+  del repository) riporta anche i file di quelle cartelle in `ist.altri` (percorso→sha), senza richieste in più.
+  In `giro()` di `app.js`, `sincronizzaDiario(ist)` invia i soli file il cui sha è diverso da quello remoto, in **un
+  commit solo** («BiaWrite: aggiorna il diario alimentare (N file)», `arch.scrivi` con più percorsi); altrimenti
+  scarica ciò che nel repository è diverso: subito tutti i file tranne `giorni/`, un file di giorno solo quando
+  si apre (`Cru.carica` → `opz.scarica(percorso, sha)`). Non si cancella mai nulla nel repository. Il testo di un
+  file cambiato altrove si scarta e si riscarica; `impostaRemoto` passa gli sha remoti, sicché lo sha locale è
+  quello remoto (un BOM o un a capo diverso non fanno ripartire il ciclo). Se due dispositivi caricano file
+  diversi vale l'ultimo a sincronizzare: sono comunque copie degli stessi file.
 
-**Lettore.** Tollerante per scelta, perché il file è scritto a mano o da un assistente:
+**Sola lettura, per costruzione.** I file d'origine non sono mai scritti: `<input type=file>` dà oggetti `File` in sola
+lettura; `showDirectoryPicker` è chiamato con `mode: 'read'` e `requestPermission` solo con `{ mode: 'read' }`, sicché
+`createWritable()` fallirebbe comunque. Nel modulo non compare alcuna API di scrittura su file (il collaudo lo
+verifica sul sorgente e sui file: stessi byte e stessa data di modifica dopo l'uso). Il flusso è a senso unico:
+cartella → copia locale → copia nel repository; nulla torna ai file. La copia nel repository si esclude con
+`S.copiaDiario = 'no'` (né invio né ricezione).
+
+**Lettore del CSV** (`BiaDiario.leggiCsv`, senza dipendenze). RFC 4180: campi fra apici con virgole, a capo e apici
+raddoppiati; BOM e CRLF tollerati; separatore virgola, decimali con il punto. Le colonne si leggono **per nome**
+(l'ordine non conta, le sconosciute si ignorano): `data`, `stato`, `kcal`, `soglia_kcal`, `tdee_kcal`,
+`carboidrati_g`, `proteine_g`, `grassi_g`, `fibra_g`, `colazione_kcal`, `pranzo_kcal`, `spuntini_kcal`, `cena_kcal`,
+`peso_kg`, `peso_condizioni`, `peso_digiuno_stima_kg`, `vita_cm`, `collo_cm`, `passi`, `note`. Un campo vuoto è
+`null`, mai 0; un pasto non consumato in un giorno chiuso vale 0, uno non ancora registrato nel giorno in corso
+è `null`. Un valore che non è un numero, una data ripetuta, pasti che non sommano alle kcal del giorno sono
+**avvisi** (in alto nel cockpit), non errori.
+
+Oggetto del giorno (`origine: 'csv'`): `data` (ISO), `stato` (`'chiuso'|'in_corso'`), `kcal`, `soglia`, `tdee`,
+`carboidrati`, `proteine`, `grassi`, `fibra`, `pasti` (oggetto `{colazione, pranzo, spuntini, cena}`), `peso`,
+`pesoCondizioni`, `pesoDigiunoStima`, `pesoTendenza`, `vita`, `collo`, `passi`, `note`, `deficit`; gli alias
+`macro: {c, p, g, f}` e `acqua: null` tengono in piedi la parte di interfaccia scritta per il vecchio modello (che
+ha `pasti` come elenco: l'interfaccia li regge entrambi, e il vecchio modello porta `origine: 'md'`).
+
+- **Deficit** = `tdee_kcal` − `kcal`, **solo nei giorni chiusi** (nel giorno in corso è `null`).
+- **Giornata in corso**: mostrata a parte (progressivo, quanto resta sulla soglia, pasti registrati); mai in
+  medie, conteggi sopra/sotto soglia, deficit accumulato, serie della media mobile.
+- **Tendenza del peso** = `peso_digiuno_stima_kg` se c'è, altrimenti `peso_kg` se `peso_condizioni = digiuno`;
+  il peso misurato in altre condizioni si mostra sempre, con le sue condizioni, ma non entra nella tendenza. Un
+  `non_standard` (come il 108 kg dichiarato il 20/11) resta riconoscibile: nel grafico è un rombo tratteggiato.
+- **Valori fissi** da due righe stabili di `riferimento.md` (peso di partenza e obiettivo con il ritmo; soglia,
+  minimo di proteine, fibra); se mancano, un avviso e valori di ripiego, mai un arresto. Il dispendio e la soglia
+  di ogni giorno sono quelli della sua riga del CSV.
+- **Ripiego**: se la cartella non ha `giornaliero.csv` ma ha il vecchio `diario-alimentare.md`, si usa il lettore del
+  Markdown descritto sotto, che non è stato tolto; il cockpit lo dichiara.
+- **Consultazione**: `giorni/AAAA-MM-GG.md` passa dal motore Markdown e dal sanificatore di `core.js`; `riferimento.md`,
+  `settimane-*.md` (dal più recente) e `prodotti.md` si aprono uno per uno, caricati solo allora; l'elenco dei giorni
+  con dettaglio comprende anche quelli prima della prima riga del CSV.
+
+**Lettore del vecchio Markdown.** Tollerante per scelta, perché il file era scritto a mano o da un assistente:
 
 - giorno = titolo che comincia con una data (tre forme); stato da «IN CORSO»/«CHIUSA» nel titolo,
   altrimenti dal confronto con la data di oggi;
@@ -321,18 +365,18 @@ copia nel repository; nulla torna al file. La copia nel repository si esclude co
   vicina a sua volta confermata, o da entrambe: fra due sole pesate in disaccordo non si sceglie;
 - le incongruenze fra righe e totali diventano avvisi, non errori.
 
-**Dispendio nel tempo.** Il diario ricalcola BMR e TDEE a ogni pesata, con righe «Ricalcolo del
+**Dispendio nel tempo.** Con il CSV il dispendio di ogni giorno è la sua colonna `tdee_kcal`. Nel vecchio file Markdown il diario ricalcolava BMR e TDEE a ogni pesata, con righe «Ricalcolo del
 gg/mm/aaaa (peso …): BMR = 10·… ≈ N kcal; TDEE (PAL …) ≈ N kcal; …» nei «Dati di riferimento».
 `riferimento()` ne fa `rif.tdeeSerie`: il valore di partenza (cercato fuori dalle righe di ricalcolo, con
 la data del titolo della sezione) e un punto per ricalcolo, ordinati per data; nelle righe di ricalcolo il
 valore è quello dopo «≈», perché dopo «=» c'è la formula. `tdeeAl(rif, data)` dà l'ultimo punto con data ≤
 quella del giorno — il ricalcolo vale dal suo stesso giorno — e, prima del primo, il valore di partenza.
 `rif.tdee`/`rif.bmr` sono i più recenti (scritta del grafico, proiezioni); `rif.tdeeIniziale`/
-`rif.bmrIniziale` quelli di partenza. Nel grafico delle calorie il dispendio è una linea a gradini.
+`rif.bmrIniziale` quelli di partenza. In entrambi i casi nel grafico delle calorie il dispendio è una linea a gradini.
 
-**Indicatori.** Sui soli giorni chiusi. Deficit del giorno = TDEE di quel giorno (`g.tdee`) − kcal; massa teorica = deficit
+**Indicatori.** Sui soli giorni chiusi (`stato = chiuso`; `mediaPeriodo` e `indicatori` escludono il giorno in corso, che compare in `indicatori.inCorso`). Deficit del giorno = TDEE di quel giorno (`g.tdee`) − kcal; massa teorica = deficit
 accumulato / 7700 kcal/kg (valore convenzionale del tessuto adiposo); ritmo = deficit medio × 7 / 7700;
-quota di energia = 4·P, 4·C, 9·G sul loro totale; BMI = peso / statura².
+quota di energia = 4·P, 4·C, 9·G sul loro totale; BMI = peso / statura², dove «peso» è la tendenza a digiuno (`pesoTendenza`).
 
 **Grafici.** SVG generati alla larghezza reale del contenitore (si ridisegnano se cambia). Barre al
 più di 24 px con testa arrotondata e base squadrata, griglia sottile e continua, una sola scala.
@@ -341,13 +385,20 @@ foglio chiaro e su quello scuro) con valori propri per la notte; lo stato di un 
 affidato al solo colore (segno ● ▲ ○ e testo). Ogni valore del grafico è raggiungibile anche da
 tastiera, nel fumetto e nella tabella «Tutti i giorni».
 
+**Grafico del peso.** Tre segni, distinguibili anche senza colore: cerchio pieno = tendenza a digiuno; cerchio vuoto =
+peso misurato in altre condizioni; rombo tratteggiato = peso dichiarato (`non_standard`); i punti sono uniti da un
+tratto tratteggiato e c'è la linea del piano. Ogni misura ha una fascia verticale sensibile al tocco
+(`rect.tocco[data-peso]`, larga quanto la distanza minima fra due misure, con un minimo di 6 px): così i punti vicini non
+si coprono e il fumetto e la tastiera arrivano a ciascuno.
+
 **Sicurezza.** Il testo del diario è trattato come dato non fidato: nomi e quantità sono inseriti
 come testo; le note passano dal motore Markdown e poi dal sanificatore di `core.js`.
 
 ## Collaudo
 
 **Motore** — apri `tests/test.html`: 53 prove. **Lettore del diario** — apri `tests/test-diario.html`
-(oppure `node tests/test-diario.js`): 48 prove.
+(oppure `node tests/test-diario.js`): 80 prove (CSV con virgole e apici raddoppiati, giorno in corso escluso, deficit, tendenza
+del peso, valori fissi, cartella e ripiego sul vecchio file).
 
 **Applicazione** — in `tests/e2e/`, con Node e Playwright:
 
@@ -381,16 +432,25 @@ scrittore di archivi zip.
   Markdown risultante; macchie (presenti ma non ovunque, sotto il testo, stabili, uguali su due
   dispositivi); movimenti di puntina ed eliminazione, curva a molla, «riduci movimento»; telefono.
 
-- `prova8.mjs` (65 verifiche): il diario alimentare, con un diario inventato (`diario-finto.mjs`) —
-  cartella fissa (posizione, ricerca, bacheca unica, impostazione); file rifiutato se non è un diario;
-  cockpit (giorni letti, medie e deficit contro i dati di partenza, barre e loro stati, soglia e
-  dispendio, periodo, fumetto, peso, misure, tabella); calendario e giorno (strumento, pasti, obiettivi,
-  bilancio, note, frecce, tocco sul grafico, tastiera, giorno in surplus); navigazione (freccia, avanti,
-  ricarica, Esc); repository (file identico in `diario/`, note intatte, messaggio del commit, nessun
-  commit per lo stesso file, secondo dispositivo, aggiornamento dal telefono, note che continuano a
-  salvarsi, file messo da fuori); file ricordato (profilo vero del browser); sola lettura (file identico dopo l'uso, nessun permesso di
-  scrittura chiesto, nessuna API di scrittura nel sorgente, nessun campo nel cockpit); copia su GitHub
-  esclusa e rimessa; file ostile; notte; stampa.
+- `prova8.mjs` (65 verifiche): il diario alimentare nel ripiego sul vecchio file: un diario inventato
+  (`diario-finto.mjs`) consegnato come cartella con il solo `diario-alimentare.md` (cartella temporanea con
+  `cartellaDiario` in `lib.mjs`), per provare tutto il cockpit e la sincronizzazione — posizione, ricerca, bacheca unica, impostazione; cartella
+  rifiutata se non è un diario; cockpit (giorni letti, medie e deficit, barre e loro stati, soglia e dispendio, periodo,
+  fumetto, peso, misure, tabella); calendario e giorno (strumento, pasti, obiettivi, bilancio, note, frecce, tocco sul
+  grafico, tastiera, giorno in surplus); navigazione (freccia, avanti, ricarica, Esc); repository (file in `diario/`,
+  note intatte, messaggio del commit, nessun commit per gli stessi file, secondo dispositivo, aggiornamento dal
+  telefono, note che continuano a salvarsi, file messo da fuori); cartella ricordata (profilo vero del browser); sola
+  lettura (stessi byte dopo l'uso, nessun permesso di scrittura chiesto, nessuna API di scrittura nel sorgente, nessun
+  campo nel cockpit); copia su GitHub esclusa e rimessa; file ostile; notte; stampa.
+
+- `prova14.mjs` (54 verifiche): il formato a più file del 1° dicembre 2026 (`diario-cartella.mjs`: il CSV di esempio, il
+  pacchetto di file, un secondo CSV e un secondo Markdown) — A) i numeri del cruscotto contro i valori
+  attesi (deficit 11-30 = 784 e 11-20 = 715, media 23–29/11 = 1519,4 su sette giorni chiusi, il 1° dicembre fuori da
+  medie e conteggi); B) quadro e giornata in corso a parte; C) peso: tendenza a digiuno, misura con le condizioni,
+  peso dichiarato riconoscibile, fasce di tocco; D) giorno, pasti (0 = non consumato, trattino = non registrato) e
+  dettaglio dal `.md`; E) documenti ed elenco dei giorni; F) campo di scelta della cartella; G) ripiego sul vecchio
+  file; H) cartella ricordata con un riferimento finto (si rileggono solo i file cambiati); I) GitHub con due
+  dispositivi — invio file per file, file dei giorni scaricati al bisogno, modifica da fuori.
 
 - `prova9.mjs` (51 verifiche): l'aspetto nuovo, con un Open-Meteo finto (`meteoFinto` in `lib.mjs`) —
   plancia (contenuto, dove compare); meteo (spento senza località, ricerca, dati mostrati, etichetta

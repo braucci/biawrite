@@ -188,6 +188,19 @@ export function creaPng(w, h, [r, g, b] = [200, 60, 40]) {
 }
 
 export const pausa = ms => new Promise(r => setTimeout(r, ms));
+
+/* Una cartella di diario vera su disco, per il campo di scelta «cartella» (webkitdirectory): voci = { 'giorni/2026-11-30.md': testo, … }.
+ * Restituisce il percorso della cartella (chiamata diario_alimentare, come quella vera). */
+import os from 'os';
+export function cartellaDiario(voci) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'biawrite-cartella-')), dir = path.join(base, 'diario_alimentare');
+  for (const [nome, testo] of Object.entries(voci)) {
+    const f = path.join(dir, nome);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, testo);
+  }
+  return dir;
+}
 /* aspetta che una condizione diventi vera (al massimo ms), invece di una pausa fissa */
 export async function finche(cond, ms = 12000) {
   const fine = Date.now() + ms;

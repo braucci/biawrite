@@ -30,7 +30,7 @@ Si pubblica su GitHub Pages e parla soltanto con GitHub.
   (tutto a spaziatura fissa, cartelle elencate come da `ls -l`), ciascuno di giorno e di notte.
 - **Diario alimentare** (modulo facoltativo): un pulsante della plancia che si apre su un
   cockpit — calorie nel tempo, peso, indicatori, calendario e dettaglio di ogni giorno — ricavato dal
-  file `diario-alimentare.md`, che non viene mai modificato.
+  cartella del diario (`giornaliero.csv`, `riferimento.md`, i file dei giorni…), che non viene mai modificata.
 - **Blocco del dispositivo** con PIN e, dove il browser lo consente, impronta o volto. Con il blocco
   la chiave di GitHub è conservata cifrata.
 - **Installabile** sulla schermata Home di telefono e tablet; si apre anche senza rete.
@@ -141,47 +141,86 @@ di Bear, se lasci spuntata la casella relativa.
 
 ## Il diario alimentare
 
-Sulla plancia c'è il pulsante **Diario alimentare**. La prima volta chiede il file
-`diario-alimentare.md`; da lì in poi mostra:
+Sulla plancia c'è il pulsante **Diario alimentare**. La prima volta chiede la **cartella** del diario
+(`diario_alimentare`, su iCloud Drive); da lì in poi mostra:
 
-- **Calorie**: una barra per giorno, con la linea della soglia e quella del dispendio stimato; dopo
-  qualche giorno anche la media mobile su 7 giorni. Periodo a scelta: 30 giorni, 90, tutto.
-- **Peso**: ultimo valore, variazione dall'inizio, percorso verso l'obiettivo, BMI, chili da perdere,
-  data d'arrivo al ritmo del piano e al ritmo del deficit medio, grafico con la linea del piano, misure
-  registrate (peso, vita, collo).
+- **Calorie**: una barra per giorno, con la linea della soglia e quella del dispendio stimato (a gradini,
+  una per ogni valore di `tdee_kcal` del CSV); la giornata in corso è attenuata; dopo qualche giorno
+  anche la media mobile su 7 giorni, che conta i soli giorni chiusi. Periodo a scelta: 30 giorni, 90, tutto.
+- **Peso**: la **tendenza a digiuno** (la stima `peso_digiuno_stima_kg` e, in mancanza, il peso misurato a
+  digiuno), sempre accompagnata dall'ultimo valore misurato con le sue condizioni (a digiuno, dopo colazione).
+  Variazione dall'inizio, percorso verso l'obiettivo, BMI e chili da perdere si contano sulla tendenza. Il grafico
+  distingue tre segni, non solo colori: cerchio pieno = tendenza, cerchio vuoto = misurato in altre condizioni,
+  rombo tratteggiato = peso dichiarato (come quello di partenza del 20/11); poi la linea del piano e la tabella
+  delle misure.
 - **In sintesi** (sui soli giorni chiusi): media giornaliera, deficit medio e accumulato con
   l'equivalente teorico in grasso, giorni entro la soglia, proteine e fibra medie rispetto
-  all'obiettivo, passi, quota di energia da proteine, carboidrati e grassi.
+  all'obiettivo, passi, quota di energia da proteine, carboidrati e grassi. In cima, **a parte**, la giornata
+  in corso come progressivo: calorie finora, quanto resta sulla soglia, quali pasti sono registrati; non entra
+  in medie, conteggi e deficit finché non è chiusa.
 - **Calendario**: si scelgono i giorni registrati; il segno dice com'è andata (● entro la soglia,
   ▲ oltre, ○ in corso).
 - **Il giorno**: lo strumento a lancetta delle calorie rispetto a soglia e dispendio, proteine e fibra
-  rispetto all'obiettivo, bilancio stimato, passi, acqua, pasti con ora, alimenti, quantità e calorie
-  (l'asterisco segna le stime), note del giorno per intero.
-- **Scheda**: le sezioni generali del diario (dati di riferimento, attività, monitoraggio, prodotti).
+  rispetto all'obiettivo, bilancio stimato, passi, i due pesi, i quattro pasti con le loro kcal (0 =
+  pasto non consumato; trattino = nel giorno in corso, non ancora registrato), la nota del giorno, e sotto il
+  **dettaglio del giorno**: il file `giorni/AAAA-MM-GG.md`, con le sue tabelle.
+- **Documenti**: `riferimento.md`, i riepiloghi `settimane-AAAA.md` (dal più recente) e `prodotti.md`, da aprire
+  uno per uno; e l'elenco dei giorni che hanno un file di dettaglio (anche prima della prima riga del CSV).
+
+**La cartella.**
+
+| File | Che cosa è |
+|---|---|
+| `giornaliero.csv` | la fonte di **tutti i numeri**: una riga per giorno |
+| `riferimento.md` | i valori fissi: peso di partenza, obiettivo, ritmo, soglia, proteine, fibra |
+| `giorni/AAAA-MM-GG.md` | il dettaglio di un giorno (il nome del file è la data) |
+| `settimane-AAAA.md`, `prodotti.md` | riepiloghi e prodotti, da consultare |
+| `diario-alimentare.md` | il vecchio file unico, fermo al 30/11/2026: ripiego, se manca il CSV |
+
+**`giornaliero.csv`.** UTF-8, separatore virgola, decimali con il punto, date ISO, una riga di intestazione,
+ordine cronologico (BOM e CRLF sono tollerati); un campo vuoto è un dato assente; il campo `note` è fra apici e
+può contenere virgole e apici raddoppiati (RFC 4180). Le colonne si leggono **per nome**: `data`, `stato`
+(`chiuso` o `in_corso`), `kcal`, `soglia_kcal`, `tdee_kcal`, `carboidrati_g`, `proteine_g`, `grassi_g`,
+`fibra_g`, `colazione_kcal`, `pranzo_kcal`, `spuntini_kcal`, `cena_kcal`, `peso_kg`, `peso_condizioni`
+(`digiuno`, `dopo_colazione`, `non_standard`), `peso_digiuno_stima_kg`, `vita_cm`, `collo_cm`, `passi`, `note`.
+Quelle sconosciute si ignorano, quindi se ne possono aggiungere in fondo. Nei giorni chiusi un pasto non
+consumato vale 0; in quello in corso un pasto non ancora registrato è vuoto.
+
+- Deficit = `tdee_kcal` − `kcal`, **solo nei giorni chiusi**; il dispendio di ogni giorno è quello della sua riga.
+- La giornata `in_corso` non entra mai in medie, conteggi sopra/sotto soglia e deficit accumulato.
+- I valori fissi vengono da due righe stabili di `riferimento.md` («Peso di partenza 108 kg (…, dichiarato; BMI ≈ 33,3).
+  Obiettivo 85 kg (BMI ≈ 26,2), con perdita di ≈ 0,5 kg/settimana.» e «Soglia giornaliera 1800 kcal (mai sotto
+  1500 kcal); proteine 100-120 g/die; fibra 25-30 g/die; …»); la soglia di ogni giorno resta quella della sua riga.
+  La statura, se non è scritta, si ricava dai due BMI.
+- Se i conti non tornano (i pasti non sommano alle kcal del giorno, una data ripetuta, un valore che non è un
+  numero), BiaWrite lo segnala in alto, senza fermarsi.
 
 **Sola lettura.** BiaWrite non può modificare il diario, e non per semplice scelta di interfaccia:
-il file viene aperto o con il campo di scelta dei file (che consegna al browser una copia in sola
+la cartella viene aperta o con il campo di scelta dei file (che consegna al browser copie in sola
 lettura) o con il permesso di sola lettura del browser; il permesso di scrittura non viene mai
 chiesto, quindi è il browser stesso a impedire ogni modifica. Nel cockpit non c'è alcun campo in cui
-scrivere: si può soltanto rileggere il file e scegliere periodo, mese e giorno.
+scrivere: si può soltanto rileggere la cartella e scegliere periodo, mese e giorno.
 
-**Rileggere.** Il diario si scrive altrove; BiaWrite lo legge. «Leggi il file» fa scegliere il
-file (su iPhone e iPad: *Scegli file → iCloud Drive*). In Chrome e in Edge, sul computer, il file
-scelto viene ricordato: da allora il diario si rilegge da solo ogni volta che si apre la cartella o si
-torna sulla scheda, e il pulsante diventa «Rileggi il file». Safari e Firefox non lo consentono: lì si
-sceglie il file ogni volta. Nell'app per Mac (progetto `biawrite-mac`) il file viene seguito dal sistema e il
-diario si aggiorna da solo a ogni modifica. Basta farlo su un dispositivo: con GitHub collegato il diario sale nel
-repository privato (`diario/diario-alimentare.md`, fuori dalla cartella delle note) e gli altri
-dispositivi lo ricevono alla prima sincronizzazione. Vale anche il contrario: un file messo in quella
-posizione dal sito di GitHub o da un altro programma arriva nell'app. Quella nel repository è una
-copia identica di ciò che è stato letto, non il diario: il file d'origine non riceve mai nulla
-indietro. Chi non vuole nemmeno la copia sceglie *Impostazioni → Aspetto → Diario: solo su questo
-dispositivo*; allora il diario si legge su ogni dispositivo dal file.
+**Rileggere.** Il diario si scrive altrove; BiaWrite lo legge. «Scegli la cartella» fa scegliere
+`diario_alimentare` (su iPhone e iPad, dove il browser non sa scegliere una cartella, si scelgono i file:
+bastano `giornaliero.csv` e `riferimento.md`; gli altri sono facoltativi). In Chrome e in Edge, sul computer, la
+cartella scelta viene ricordata: da allora il diario si rilegge da solo ogni volta che si apre la scheda o si
+torna su di essa, aprendo soltanto i file cambiati (dimensione e data), e il pulsante diventa «Rileggi il
+diario». Safari e Firefox non lo consentono: lì si sceglie la cartella ogni volta. Nell'app per Mac (progetto
+`biawrite-mac`) la cartella la segue il sistema. Con GitHub collegato il diario sale nel repository privato
+(`diario/`, con la stessa struttura, fuori dalla cartella delle note) **un file alla volta**: in un solo salvataggio
+viaggia ciò che è diverso da quello che c'è già, e gli altri dispositivi lo ricevono alla prima sincronizzazione.
+I file dei giorni non si scaricano tutti: si prendono da GitHub quando si apre il giorno. Vale anche il contrario: un
+file messo in `diario/` dal sito di GitHub o da un altro programma arriva nell'app. Nel repository non si
+cancella mai nulla. Quella nel repository è una copia identica di ciò che è stato letto, non il diario: i file
+d'origine non ricevono mai nulla indietro. Chi non vuole nemmeno la copia sceglie *Impostazioni → Aspetto →
+Diario: solo su questo dispositivo*; allora il diario si legge su ogni dispositivo dalla cartella.
 
 **Riservatezza.** Il diario non entra mai nel repository pubblico dell'app: sta sul dispositivo e nel
 repository privato delle note. Come le note, la copia locale non è cifrata.
 
-**Che cosa serve nel file.** Il lettore cerca la struttura, non la forma esatta:
+**Il vecchio file `diario-alimentare.md`.** Si legge ancora, ma solo quando nella cartella manca `giornaliero.csv`
+(e il cockpit lo dice in alto: «dal vecchio file»). Il lettore cerca la struttura, non la forma esatta:
 
 - un giorno è un titolo che comincia con una data (`### 22 novembre 2026`, anche `22/11/2026`), meglio
   se seguito da stato e totale: `— GIORNATA CHIUSA: 1571 kcal (soglia 1800, …)` oppure
@@ -312,8 +351,8 @@ allineamento o un sottolineato non arrivano, si riapplicano lì con un clic.
 ## Collaudo
 
 - `tests/test.html`, aperto nel browser, verifica il motore di conversione (53 prove);
-  `tests/test-diario.html` il lettore del diario alimentare (48 prove).
-- `tests/e2e/` contiene il collaudo dell'intera app con un GitHub simulato (373 verifiche);
+  `tests/test-diario.html` il lettore del diario alimentare (80 prove).
+- `tests/e2e/` contiene il collaudo dell'intera app con un GitHub simulato (441 verifiche);
   le istruzioni sono in `README-progetto.md`.
 
 ## Licenza

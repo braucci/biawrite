@@ -1,11 +1,13 @@
 /* BiaWrite — cruscotto.js
- * Il cockpit del diario alimentare: andamento delle calorie, peso, indicatori, calendario e
- * dettaglio del giorno. Legge il modello prodotto da diario.js; conserva sul dispositivo una
- * copia del file (in un archivio suo, separato da quello delle note) e, dove il browser lo
- * consente, ricorda il file per rileggerlo da solo. La sincronizzazione con GitHub la fa app.js.
- * SOLA LETTURA: il file del diario non viene mai scritto. Lo si apre con un campo di scelta (che dà
- * al browser una copia in sola lettura) oppure con il permesso «read» del File System Access; il
- * permesso di scrittura non viene mai chiesto, quindi è il browser stesso a impedire ogni modifica.
+ * Il cockpit del diario alimentare: andamento delle calorie, peso, indicatori, calendario e dettaglio
+ * del giorno. Legge il modello prodotto da diario.js. Il diario è una cartella (giornaliero.csv con tutti i
+ * numeri, riferimento.md, giorni/AAAA-MM-GG.md, settimane-AAAA.md, prodotti.md; in mancanza, il vecchio
+ * diario-alimentare.md): una copia dei file resta in un archivio del dispositivo, separato da quello delle note,
+ * e dove il browser lo consente si ricorda la cartella per rileggerla da sola, rileggendo i soli file cambiati.
+ * La sincronizzazione con GitHub la fa app.js.
+ * SOLA LETTURA: i file del diario non vengono mai scritti. Si apre la cartella con un campo di scelta (che dà al
+ * browser copie in sola lettura) oppure con il permesso «read» del File System Access; il permesso di scrittura
+ * non viene mai chiesto, quindi è il browser stesso a impedire ogni modifica.
  * Nessuna libreria esterna: i grafici sono SVG disegnati qui.
  * © B. Raucci — licenza MIT
  */
@@ -63,20 +65,31 @@
   };
 
   /* ------------------------------------------------------------ stato */
-  let st = { testo: '', sha: null, sporco: false, modificato: 0, dimensione: 0, origine: null, quando: 0 };
-  let handle = null;                // il file ricordato (File System Access), dove c'è
+  // Il diario è una cartella. `file`: i testi letti (percorso → testo); `shas`: l'impronta di ogni file noto, anche
+  // di quelli non ancora scaricati (i giorni che arrivano da GitHub si scaricano quando servono); `meta`: dimensione
+  // e data di ogni file della cartella locale, per rileggere soltanto ciò che è cambiato.
+  const nuovoStato = () => ({ file: {}, shas: {}, meta: {}, sporco: false, modificato: 0, dimensione: 0, origine: null, quando: 0 });
+  let st = nuovoStato();
+  let handle = null;                // la cartella ricordata (File System Access), dove c'è
   let modello = null, ind = null;
   let el = null, aperto = false;
   let sel = null, mese = null, intervallo = 30;
-  let opz = { avviso() {}, alCambio() {}, sha: async () => null };
+  let opz = { avviso() {}, alCambio() {}, sha: async () => null, scarica: null };
   let osserva = null, pronto = null;
+  const inCaricamento = new Set(), nonScaricati = new Set();      // nonScaricati: file che GitHub non ha dato (senza rete o senza collegamento)
+  const RE_NOME = /^(?:giornaliero\.csv|riferimento\.md|prodotti\.md|diario-alimentare\.md|settimane-\d{4}\.md|giorni\/\d{4}-\d{2}-\d{2}\.md)$/;
+  const LIMITE_FILE = 5 * 1024 * 1024, LIMITE_TOTALE = 60 * 1024 * 1024;
+  const impronta = o => Object.keys(o).sort().map(k => k + ':' + o[k]).join('|');
 
   function calcola() {
-    modello = st.testo ? D.leggi(st.testo, oggi()) : null;
-    if (modello && !modello.giorni.length) modello = null;
+    modello = null;
+    if (Object.keys(st.file).length) {
+      try { modello = D.leggiCartella(st.file, oggi(), Object.keys(st.shas)); } catch (e) { modello = null; }
+      if (modello && !modello.giorni.length) modello = null;
+    }
     ind = modello ? D.indicatori(modello) : null;
     if (modello) {
-      if (!sel || !modello.giorni.some(g => g.data === sel)) sel = modello.giorni[modello.giorni.length - 1].data;
+      if (!sel || !(modello.giorni.some(g => g.data === sel) || modello.dettagli.some(x => x.data === sel))) sel = modello.giorni[modello.giorni.length - 1].data;
       if (!mese) mese = sel.slice(0, 7);
     } else { sel = null; mese = null; }
   }
@@ -85,85 +98,169 @@
     opz = Object.assign(opz, o || {});
     if (!pronto) pronto = (async () => {
       const s = await Dep.prendi('stato');
-      if (s && typeof s.testo === 'string') st = Object.assign(st, s);
-      try { handle = (await Dep.prendi('file')) || null; } catch (e) { handle = null; }
+      if (s && s.file && typeof s.file === 'object') st = Object.assign(nuovoStato(), s);
+      else if (s && typeof s.testo === 'string' && s.testo) st = Object.assign(nuovoStato(), s, { file: { 'diario-alimentare.md': s.testo }, shas: { 'diario-alimentare.md': s.sha || null } });   // il diario salvato dalle versioni con un solo file
+      delete st.testo; delete st.sha;
+      try { handle = (await Dep.prendi('cartella')) || null; } catch (e) { handle = null; }
       calcola();
     })();
     return pronto;
   }
 
-  /** Nuovo testo del diario: da un file scelto qui (da inviare) o ricevuto dal repository. */
-  async function imposta(testo, da) {
-    await avvia();                  // chi consegna il diario dall'esterno (l'app per Mac) può arrivare prima dello stato salvato
-    testo = String(testo || '').replace(/^﻿/, '');
-    const prova = D.leggi(testo, oggi());
-    if (!prova.giorni.length) throw new Error('In questo file non trovo i giorni del diario: servono titoli che cominciano con una data, per esempio «### 22 novembre 2026», e le tabelle dei pasti con la colonna «kcal».');
-    const sha = da.sha || await opz.sha(testo);
-    const uguale = sha && sha === st.sha;
-    st = { testo, sha, sporco: da.origine === 'file' ? !uguale || st.sporco : false, modificato: da.modificato || (uguale ? st.modificato : 0), dimensione: da.dimensione || testo.length, origine: uguale && st.origine ? st.origine : da.origine, quando: Date.now() };
+  /** Rende effettivo un nuovo insieme di file. `nuovi`: percorso → testo. `o.sostituisci`: è l'intero diario (una cartella
+   *  scelta) e non si aggiunge a quello che c'è. `o.shas`: impronte note di file non ancora scaricati (percorso → sha).
+   *  Ritorna true se qualcosa è cambiato. */
+  async function applica(nuovi, da, o) {
+    await avvia();
+    da = da || {}; o = o || {};
+    const file = o.sostituisci ? {} : Object.assign({}, st.file);
+    const shas = o.sostituisci ? {} : Object.assign({}, st.shas);
+    for (const [p, t] of Object.entries(nuovi)) file[p] = String(t == null ? '' : t).replace(/^﻿/, '');
+    await Promise.all(Object.keys(nuovi).map(async p => { shas[p] = (da.shas && da.shas[p]) || await opz.sha(file[p]) || null; }));
+    if (o.shas) for (const [p, sha] of Object.entries(o.shas)) if (!(p in nuovi)) { if (shas[p] !== sha) delete file[p]; shas[p] = sha; }   // file cambiato altrove: il testo che si ha non vale più
+    const prova = D.leggiCartella(file, oggi(), Object.keys(shas));            // lancia se non c'è un diario
+    if (!prova.giorni.length) throw new Error(prova.origine === 'csv'
+      ? 'In giornaliero.csv non trovo nessun giorno: la prima riga deve essere l\'intestazione (data,stato,kcal,…) e le righe seguenti una per giorno.'
+      : 'In questo file non trovo i giorni del diario: servono titoli che cominciano con una data, per esempio «### 22 novembre 2026», e le tabelle dei pasti con la colonna «kcal».');
+    const uguale = impronta(shas) === impronta(st.shas) && Object.keys(file).length === Object.keys(st.file).length;
+    const dimensione = Object.values(file).reduce((t, x) => t + x.length, 0);
+    st = { file, shas, meta: da.meta || (o.sostituisci ? {} : st.meta), sporco: da.origine === 'file' ? !uguale || st.sporco : false, modificato: da.modificato || (uguale ? st.modificato : 0), dimensione,
+      origine: uguale && st.origine ? st.origine : da.origine, quando: Date.now() };
     await Dep.metti('stato', st);
     calcola();
     if (aperto) disegna();
     opz.alCambio({ daInviare: st.sporco });
     return !uguale;
   }
+  /** Un solo file di diario (il vecchio diario-alimentare.md): lo consegna chi lo segue dall'esterno, come l'app per Mac. */
+  const imposta = (testo, da) => applica({ 'diario-alimentare.md': String(testo || '') }, da, { shas: undefined });
+  /** Una cartella intera (percorso → testo): sostituisce il diario che c'era. */
+  const impostaCartella = (file, da) => applica(file, da, { sostituisci: true });
+  /** Dal repository privato: `file` sono i testi scaricati, `shas` le impronte di tutti i file del diario che esistono lì. */
+  const impostaRemoto = (file, shas) => applica(file, { origine: 'remoto', shas }, { shas });
   async function segnaInviato() { st.sporco = false; await Dep.metti('stato', st); }
-  async function svuota() { st = { testo: '', sha: null, sporco: false, modificato: 0, dimensione: 0, origine: null, quando: 0 }; handle = null; await Dep.svuota(); calcola(); }
+  async function svuota() { st = nuovoStato(); handle = null; await Dep.svuota(); calcola(); }
 
-  /* ------------------------------------------------------------ il file */
-  async function daFile(f) {
-    if (f.size > 5 * 1024 * 1024) throw new Error('Il file è troppo grande per essere un diario (più di 5 MB).');
-    const testo = await f.text();
-    return imposta(testo, { origine: 'file', modificato: f.lastModified, dimensione: f.size });
+  /* ------------------------------------------------------------ la cartella */
+  const nomeLibero = nome => /^\d{4}-\d{2}-\d{2}\.md$/.test(nome);
+  /** Dal percorso scelto (anche con le cartelle sopra) al nome che il lettore conosce. */
+  function percorsoDi(parti) {
+    const u = parti[parti.length - 1] || '';
+    if (parti.length > 1 && parti[parti.length - 2] === 'giorni') return 'giorni/' + u;
+    return nomeLibero(u) ? 'giorni/' + u : u;
   }
-  /* rilegge il file ricordato; `chiedi` = si può mostrare la richiesta di permesso del browser */
+  /** Legge i file del diario da una cartella (File System Access). Rilegge il testo solo dei file cambiati. */
+  async function leggiCartellaDir(dir) {
+    const nuovi = {}, meta = {}, noti = {};
+    let totale = 0, modificato = 0;
+    const leggi = async (h, percorso) => {
+      const f = await h.getFile();
+      if (f.size > LIMITE_FILE) throw new Error('«' + percorso + '» è troppo grande per un file del diario (più di 5 MB).');
+      totale += f.size;
+      if (totale > LIMITE_TOTALE) throw new Error('La cartella è troppo grande per essere un diario.');
+      meta[percorso] = f.size + ':' + f.lastModified;
+      modificato = Math.max(modificato, f.lastModified);
+      if (st.meta[percorso] === meta[percorso] && st.file[percorso] != null) { nuovi[percorso] = st.file[percorso]; noti[percorso] = st.shas[percorso]; }
+      else nuovi[percorso] = await f.text();
+    };
+    for await (const [nome, h] of dir.entries()) {
+      if (h.kind === 'file' && RE_NOME.test(nome)) await leggi(h, nome);
+      else if (h.kind === 'directory' && nome === 'giorni') for await (const [n2, h2] of h.entries()) if (h2.kind === 'file' && RE_NOME.test('giorni/' + n2)) await leggi(h2, 'giorni/' + n2);
+    }
+    return { nuovi, meta, noti, modificato };
+  }
+  async function daCartella(dir) {
+    const r = await leggiCartellaDir(dir);
+    if (!Object.keys(r.nuovi).length) throw new Error('In questa cartella non trovo il diario: servono giornaliero.csv (con riferimento.md e la cartella giorni) oppure il vecchio diario-alimentare.md.');
+    if (Object.keys(st.file).length && impronta(r.meta) === impronta(st.meta)) return false;
+    return applica(r.nuovi, { origine: 'file', modificato: r.modificato, meta: r.meta, shas: r.noti }, { sostituisci: true });
+  }
+  /** I file scelti con un campo di scelta (dove non c'è il selettore di cartelle): una cartella intera o file singoli. */
+  async function daElenco(elenco) {
+    const nuovi = {};
+    let modificato = 0, totale = 0;
+    const scelti = [...elenco];
+    for (const f of scelti) {
+      const p = percorsoDi((f.webkitRelativePath || f.name).split('/').filter(Boolean));
+      if (!RE_NOME.test(p)) continue;
+      if (f.size > LIMITE_FILE) throw new Error('«' + f.name + '» è troppo grande per un file del diario (più di 5 MB).');
+      totale += f.size;
+      if (totale > LIMITE_TOTALE) throw new Error('I file scelti sono troppi per essere un diario.');
+      nuovi[p] = await f.text();
+      modificato = Math.max(modificato, f.lastModified);
+    }
+    if (!Object.keys(nuovi).length && scelti.length === 1 && /\.(md|markdown|txt)$/i.test(scelti[0].name)) { nuovi['diario-alimentare.md'] = await scelti[0].text(); modificato = scelti[0].lastModified; }   // un solo file con un altro nome: il vecchio diario
+    if (!Object.keys(nuovi).length) throw new Error('Fra i file scelti non c\'è nulla del diario: servono giornaliero.csv (con riferimento.md e i file dei giorni) oppure il vecchio diario-alimentare.md.');
+    return applica(nuovi, { origine: 'file', modificato }, { sostituisci: true });
+  }
+  /* rilegge la cartella ricordata; `chiedi` = si può mostrare la richiesta di permesso del browser */
   async function rileggi(chiedi) {
     if (!handle) return null;
     try {
       let p = await handle.queryPermission({ mode: 'read' });
       if (p !== 'granted' && chiedi) p = await handle.requestPermission({ mode: 'read' });
       if (p !== 'granted') return null;
-      const f = await handle.getFile();
-      if (f.lastModified === st.modificato && f.size === st.dimensione) return false;
-      return await daFile(f);
+      return await daCartella(handle);
     } catch (e) {
-      if (e && e.name === 'NotFoundError') { handle = null; Dep.togli('file'); }
-      return null;
+      if (e && (e.name === 'NotFoundError' || e.name === 'NotAllowedError')) { if (e.name === 'NotFoundError') { handle = null; Dep.togli('cartella'); } return null; }
+      throw e;
     }
   }
   function scegliConCampo() {
     return new Promise(res => {
       const c = document.createElement('input');
-      c.type = 'file'; c.hidden = true; c.id = 'scegli-diario';        // senza «accept»: su iPhone i file .md risulterebbero non selezionabili
-      c.addEventListener('change', () => { const f = c.files[0]; c.remove(); res(f || null); });
+      c.type = 'file'; c.hidden = true; c.id = 'scegli-diario'; c.multiple = true; c.webkitdirectory = true;          // senza «accept»: su iPhone i file .md risulterebbero non selezionabili
+      c.addEventListener('change', () => { const f = [...c.files]; c.remove(); res(f.length ? f : null); });
       c.addEventListener('cancel', () => { c.remove(); res(null); });
       document.body.appendChild(c);
       c.click();
     });
   }
+  async function scegliCartella() {
+    if (root.showDirectoryPicker) {
+      try {
+        const h = await root.showDirectoryPicker({ id: 'biawrite-diario', mode: 'read' });
+        const prima = handle;
+        handle = h;                                                                    // prima di leggere: il disegno del cockpit deve già dire «Rileggi»
+        let r;
+        try { r = await daCartella(h); } catch (e) { handle = prima; throw e; }
+        if (!r && aperto && modello) disegna();
+        try { await Dep.metti('cartella', h); } catch (e) { /* la cartella non si può ricordare: si sceglierà di nuovo */ }
+        return r;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return null;
+        if (!(e && /^(TypeError|NotSupportedError|SecurityError)$/.test(e.name))) throw e;                 // un errore vero (cartella senza diario) si dice; il selettore che non funziona si aggira
+      }
+    }
+    const f = await scegliConCampo();
+    return f ? daElenco(f) : null;
+  }
   async function aggiorna() {
-    // nell'app per Mac il file lo segue il sistema: lo si sceglie (o lo si rilegge) da lì, sempre in sola lettura
+    // nell'app per Mac la cartella la segue il sistema: la si sceglie (o la si rilegge) da lì, sempre in sola lettura
     if (root.BiaMac && root.BiaMac.diario) { root.BiaMac.diario(); return; }
     try {
       const r = await rileggi(true);
-      if (r === true) { opz.avviso('Diario riletto dal file.'); return; }
-      if (r === false) { opz.avviso('Il file non è cambiato dall\'ultima lettura.'); return; }
-      let f = null;
-      if (root.showOpenFilePicker) {
-        try {
-          const [h] = await root.showOpenFilePicker({ id: 'biawrite-diario', mode: 'read', types: [{ description: 'Diario alimentare', accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.txt'] } }] });
-          f = await h.getFile();
-          handle = h;
-          try { await Dep.metti('file', h); } catch (e) { /* il file non si può ricordare: si sceglierà di nuovo */ }
-        } catch (e) {
-          if (e && e.name === 'AbortError') return;
-          f = await scegliConCampo();
-        }
-      } else f = await scegliConCampo();
-      if (!f) return;
-      const cambiato = await daFile(f);
-      opz.avviso(cambiato ? 'Diario caricato: ' + D.leggi(st.testo).giorni.length + ' giorni.' : 'Il file è uguale a quello già caricato.');
-    } catch (e) { opz.avviso(e.message || 'Il file non si può leggere.', 8000); }
+      if (r === true) { opz.avviso('Diario riletto dalla cartella.'); return; }
+      if (r === false) { opz.avviso('La cartella non è cambiata dall\'ultima lettura.'); return; }
+      const c = await scegliCartella();
+      if (c == null) return;
+      opz.avviso(c ? 'Diario caricato: ' + modello.giorni.length + ' giorni.' : 'La cartella è uguale a quella già caricata.');
+    } catch (e) { opz.avviso(e.message || 'La cartella non si può leggere.', 8000); }
+  }
+  /** Il testo di un file noto ma non ancora scaricato (il dettaglio di un giorno, un documento): da GitHub, quando serve. */
+  async function carica(percorso) {
+    if (st.file[percorso] != null || !st.shas[percorso] || !opz.scarica || inCaricamento.has(percorso) || nonScaricati.has(percorso)) return;
+    inCaricamento.add(percorso);
+    try {
+      const testo = await opz.scarica(percorso, st.shas[percorso]);
+      if (testo != null) {
+        st.file[percorso] = String(testo).replace(/^﻿/, '');
+        await Dep.metti('stato', st);
+        calcola();
+      } else nonScaricati.add(percorso);
+    } catch (e) { nonScaricati.add(percorso); }                 // senza rete o senza permesso: ci si riprova alla prossima apertura
+    finally { inCaricamento.delete(percorso); }
+    if (aperto) dopoCarico(percorso);
   }
 
   /* ------------------------------------------------------------ testo libero del diario → HTML sicuro */
@@ -192,12 +289,21 @@
   function giudizio(g) {
     const tdee = g.tdee || modello.rif.tdee;              // il dispendio valido quel giorno
     if (g.kcal == null) return { k: 'vuoto', t: 'senza calorie' };
-    if (g.stato === 'corso') return g.soglia && g.kcal > g.soglia ? { k: 'oltre', t: 'in corso, già oltre la soglia' } : { k: 'corso', t: 'in corso' };
+    if (g.stato === 'in_corso') return g.soglia && g.kcal > g.soglia ? { k: 'oltre', t: 'in corso, già oltre la soglia' } : { k: 'corso', t: 'in corso' };
     if (tdee && g.kcal > tdee) return { k: 'surplus', t: 'oltre il dispendio' };
     if (g.soglia && g.kcal > g.soglia) return { k: 'oltre', t: 'oltre la soglia' };
     return { k: 'ok', t: 'entro la soglia' };
   }
   const SEGNO = { ok: '●', corso: '○', oltre: '▲', surplus: '▲', vuoto: '·' };
+
+  /* ------------------------------------------------------------ le date consultabili */
+  // quelle con una riga nel CSV e quelle che hanno soltanto il file del giorno in giorni/
+  const date = () => [...new Set(modello.giorni.map(g => g.data).concat(modello.dettagli.map(x => x.data)))].sort();
+  const percorsoGiorno = d => 'giorni/' + d + '.md';
+  const haDettaglio = d => modello.dettagli.some(x => x.data === d);
+  const CONDIZ = { digiuno: 'a digiuno', dopo_colazione: 'dopo colazione', non_standard: 'dichiarato, non standard' };
+  const etichettaPeso = m => (m.fonte === 'dichiarato' ? CONDIZ.non_standard : m.condizioni ? (CONDIZ[m.condizioni] || m.condizioni) : '');
+  const NOMI_PASTI = [['colazione', 'Colazione'], ['pranzo', 'Pranzo'], ['spuntini', 'Spuntini'], ['cena', 'Cena']];
 
   /* ------------------------------------------------------------ grafico delle calorie */
   function graficoKcal(W) {
@@ -249,13 +355,13 @@
       }
     }
     // media mobile su 7 giorni (solo giorni chiusi), da quando c'è abbastanza storia
-    const chiusi = gg.filter(g => g.stato === 'chiusa' && g.kcal != null);
+    const chiusi = gg.filter(g => g.stato === 'chiuso' && g.kcal != null);
     let conMedia = false;
     if (chiusi.length >= 5) {
       let p = '';
       for (let i = 0; i < n; i++) {
         const d = piu(da, i), g = per.get(d);
-        if (!g || g.stato !== 'chiusa' || g.kcal == null) continue;
+        if (!g || g.stato !== 'chiuso' || g.kcal == null) continue;
         const fin = chiusi.filter(c => c.data <= d && c.data > piu(d, -7));
         if (fin.length < 3) continue;
         p += (p ? ' L' : 'M') + x(i) + ' ' + y(fin.reduce((t, c) => t + c.kcal, 0) / fin.length);
@@ -287,34 +393,61 @@
 
   /* ------------------------------------------------------------ grafico del peso */
   function graficoPeso(W) {
-    const r = modello.rif, tutte = modello.misure.filter(m => m.peso != null);
+    const r = modello.rif, tutte = modello.misure.filter(m => m.peso != null || m.tendenza != null);
     if (!tutte.length) return '';
     const inizio = r.data && tutte.some(m => m.data >= r.data) ? r.data : tutte[0].data;
     const pts = tutte.filter(m => m.data >= inizio);
+    const tend = pts.filter(m => m.tendenza != null);
     const fineDati = pts[pts.length - 1].data;
     const fine = [piu(inizio, 56), piu(fineDati, 10), oggi()].sort().pop();
     const giorni = Math.max(1, tra(inizio, fine));
     const piano = d => (r.ritmo && r.peso != null ? Math.max(r.pesoObiettivo || 0, r.peso - r.ritmo * tra(inizio, d) / 7) : null);
-    const valori = pts.map(m => m.peso).concat(piano(fine) != null ? [piano(fine), r.peso] : []);
+    const valori = [];
+    for (const m of pts) { if (m.peso != null) valori.push(m.peso); if (m.tendenza != null) valori.push(m.tendenza); }
+    if (piano(fine) != null) valori.push(piano(fine), r.peso);
     let lo = Math.floor(Math.min(...valori) - 1), hi = Math.ceil(Math.max(...valori) + 1);
     if (hi - lo < 4) { lo -= 1; hi += 1; }
     const L = 40, R = 62, T = 14, B = 26, H = 180;
     const x = d => L + (W - L - R) * tra(inizio, d) / giorni;
     const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
     const passo = hi - lo > 12 ? 5 : hi - lo > 6 ? 2 : 1;
-    let s = '<svg class="dz-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Peso nel tempo, con la linea del piano">';
+    let s = '<svg class="dz-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Peso nel tempo: tendenza a digiuno, valori misurati o dichiarati e linea del piano">';
     for (let v = Math.ceil(lo / passo) * passo; v <= hi; v += passo) s += '<line class="gr" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="as" x="' + (L - 7) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
     if (piano(fine) != null) {
       s += '<line class="piano" x1="' + x(inizio) + '" y1="' + y(r.peso) + '" x2="' + x(fine) + '" y2="' + y(piano(fine)) + '"/>';
       s += '<text class="et" x="' + (W - R + 7) + '" y="' + (y(piano(fine)) + 4) + '">piano</text>';
     }
-    if (pts.length > 1) s += '<path class="pe" d="' + pts.map((m, i) => (i ? 'L' : 'M') + x(m.data) + ' ' + y(m.peso)).join(' ') + '"/>';
-    for (const m of pts) s += '<circle class="pu" cx="' + x(m.data) + '" cy="' + y(m.peso) + '" r="5"/>';
-    const u = pts[pts.length - 1];
-    s += '<text class="va" x="' + Math.min(W - R - 4, x(u.data) + 9) + '" y="' + (y(u.peso) - 9) + '">' + n1(u.peso) + ' kg</text>';
+    if (tend.length > 1) s += '<path class="pe" d="' + tend.map((m, i) => (i ? 'L' : 'M') + x(m.data) + ' ' + y(m.tendenza)).join(' ') + '"/>';
+    // il valore misurato, quando non coincide con la tendenza: cerchio vuoto (altre condizioni) o rombo (dichiarato)
+    const diverso = m => m.peso != null && m.tendenza !== m.peso;
+    for (const m of pts) {
+      if (m.tendenza != null && diverso(m)) s += '<line class="scarto" x1="' + x(m.data) + '" x2="' + x(m.data) + '" y1="' + y(m.tendenza) + '" y2="' + y(m.peso) + '"/>';
+      if (diverso(m)) {
+        const cx = x(m.data), cy = y(m.peso);
+        s += m.fonte === 'dichiarato'
+          ? '<path class="pu dich" d="M' + cx + ' ' + (cy - 6.5) + ' l6.5 6.5 l-6.5 6.5 l-6.5 -6.5 Z"/>'
+          : '<circle class="pu mis" cx="' + cx + '" cy="' + cy + '" r="4.5"/>';
+      }
+    }
+    for (const m of tend) s += '<circle class="pu" cx="' + x(m.data) + '" cy="' + y(m.tendenza) + '" r="5"/>';
+    const u = tend.length ? tend[tend.length - 1] : pts.filter(m => m.peso != null).pop();
+    if (u) { const v = u.tendenza != null ? u.tendenza : u.peso; s += '<text class="va" x="' + Math.min(W - R - 4, x(u.data) + 9) + '" y="' + (y(v) - 9) + '">' + n1(v) + ' kg</text>'; }
     s += '<text class="as" x="' + L + '" y="' + (H - 6) + '">' + esc(corta(inizio)) + '</text><text class="as" x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">' + esc(corta(fine)) + '</text>';
-    for (const m of pts) s += '<circle class="tocco" data-peso="' + m.data + '" cx="' + x(m.data) + '" cy="' + y(m.peso) + '" r="14" tabindex="0" role="img" aria-label="' + escA(media(m.data) + ': ' + n1(m.peso) + ' kg') + '"/>';
+    // bersagli: una fascia verticale per pesata, mai più larga della distanza dalla vicina (così non si coprono)
+    let vicina = 28;
+    for (let i = 1; i < pts.length; i++) vicina = Math.min(vicina, x(pts[i].data) - x(pts[i - 1].data));
+    const lar = Math.max(6, vicina);
+    for (const m of pts) {
+      s += '<rect class="tocco" data-peso="' + m.data + '" x="' + (x(m.data) - lar / 2) + '" y="' + T + '" width="' + lar + '" height="' + (H - T - B) + '" tabindex="0" role="img" aria-label="' + escA(media(m.data) + ': ' + descrizionePeso(m)) + '"/>';
+    }
     return s + '</svg>';
+  }
+  /** «104,8 kg dopo colazione; a digiuno 104,7 kg (stima)» */
+  function descrizionePeso(m) {
+    const v = [];
+    if (m.peso != null) v.push(n1(m.peso) + ' kg' + (etichettaPeso(m) ? ' ' + etichettaPeso(m) : ''));
+    if (m.tendenza != null && m.tendenza !== m.peso) v.push('a digiuno ' + n1(m.tendenza) + ' kg' + (m.stimaDigiuno != null ? ' (stima)' : ''));
+    return v.join('; ');
   }
 
   /* ------------------------------------------------------------ lo strumento: calorie del giorno */
@@ -400,51 +533,93 @@
     return s;
   }
 
+  /** I pasti del CSV: quattro righe con le kcal. 0 = pasto non consumato; vuoto = nel giorno in corso, non ancora registrato. */
+  function pastiCsv(g, inCorso) {
+    const v = NOMI_PASTI.map(x => [x[1], g.pasti[x[0]]]);
+    if (v.every(x => x[1] == null)) return '';
+    const max = Math.max(...v.map(x => x[1] || 0), 1);
+    return '<h3>Pasti</h3><div class="dz-pasti-csv">' + v.map(([nome, kc]) => {
+      const nota = kc == null ? (inCorso ? 'non ancora registrato' : 'nessun dato') : kc === 0 ? 'non consumato' : '';
+      return '<div class="dz-pcsv' + (kc == null ? ' manca' : kc === 0 ? ' zero' : '') + '"><span class="e">' + esc(nome) + '</span><span class="quota" aria-hidden="true"><i style="width:' + (kc ? Math.max(2, kc / max * 100).toFixed(1) : 0) + '%"></i></span>' +
+        '<b class="k">' + (kc == null ? '—' : n0(kc)) + ' <small>kcal</small></b>' + (nota ? '<span class="n">' + nota + '</span>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  /** I pasti del vecchio file: ogni pasto con le sue righe. */
+  function pastiMd(g) {
+    const tot = g.pasti.reduce((t, p) => t + (p.kcal || 0), 0) || 1;
+    let stime = false;
+    return '<h3>Pasti</h3><div class="dz-pasti">' + g.pasti.map(p => {
+      const m = p.macro, mm = [['P', m.p], ['C', m.c], ['G', m.g], ['fibra', m.f]].filter(x => x[1] != null);
+      return '<article class="dz-pasto"><header><h4>' + esc(p.nome) + '</h4>' + (p.ora ? '<time>' + esc(p.ora) + '</time>' : '') +
+        '<span class="quota" aria-hidden="true"><i style="width:' + Math.max(2, p.kcal / tot * 100).toFixed(1) + '%"></i></span><b class="k">' + n0(p.kcal) + ' <small>kcal</small></b></header>' +
+        '<table><tbody>' + p.righe.map(x => { if (x.stima) stime = true; return '<tr><td>' + esc(x.nome) + (x.stima ? '<sup title="quantità o valore stimato">*</sup>' : '') + '</td><td class="q">' + esc(x.quantita) + '</td><td class="k">' + n0(x.kcal) + '</td></tr>'; }).join('') + '</tbody></table>' +
+        (mm.length ? '<p class="mac">' + mm.map(x => '<span>' + x[0] + ' <b>' + n1(x[1]) + ' g</b></span>').join('') + '</p>' : '') +
+        (p.note ? '<details class="dz-nota"><summary>Annotazioni</summary><div class="dz-prosa">' + mdHtml(p.note) + '</div></details>' : '') + '</article>';
+    }).join('') + '</div>' + (stime ? '<p class="dz-piccolo">* quantità o valore stimato, non pesato né letto in etichetta.</p>' : '');
+  }
+  /** Il file giorni/AAAA-MM-GG.md del giorno scelto: si scarica da GitHub quando serve. */
+  function dettaglioMd(d) {
+    if (!haDettaglio(d)) return '';
+    const p = percorsoGiorno(d), md = st.file[p];
+    if (md != null) return '<details class="dz-nota grande" open><summary>Il giorno nel dettaglio</summary><div class="dz-prosa" data-md="' + escA(p) + '">' + mdHtml(md) + '</div></details>';
+    if (st.shas[p] && opz.scarica && !nonScaricati.has(p)) { carica(p); return '<p class="dz-piccolo" data-md="' + escA(p) + '">Scarico il dettaglio del giorno da GitHub…</p>'; }
+    if (nonScaricati.has(p)) return '<p class="dz-piccolo" data-md="' + escA(p) + '">Non riesco a scaricare il dettaglio di questo giorno: serve il collegamento a GitHub.</p>';
+    return '<p class="dz-piccolo" data-md="' + escA(p) + '">Il dettaglio di questo giorno non è ancora su questo dispositivo: si legge scegliendo di nuovo la cartella del diario.</p>';
+  }
+
   function dettaglio() {
-    const g = modello.giorni.find(x => x.data === sel), r = modello.rif;
-    if (!g) return '';
-    const q = giudizio(g), i = modello.giorni.indexOf(g);
-    const prima = modello.giorni[i - 1], dopo = modello.giorni[i + 1];
-    const soglia = g.soglia || r.target;
-    const diff = soglia != null && g.kcal != null ? soglia - g.kcal : null;
-    let s = '<div class="dz-g-testa"><button class="icona" data-giorno="' + (prima ? prima.data : '') + '" aria-label="Giorno registrato precedente"' + (prima ? '' : ' disabled') + '><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>' +
-      '<h2 tabindex="-1">' + esc(maiuscola(lunga(g.data))) + '</h2>' +
-      '<button class="icona" data-giorno="' + (dopo ? dopo.data : '') + '" aria-label="Giorno registrato successivo"' + (dopo ? '' : ' disabled') + '><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>' +
-      '<span class="dz-timbro ' + (g.stato === 'corso' ? 'corso' : 'chiusa') + '">' + (g.stato === 'corso' ? 'in corso' : 'giornata chiusa') + '</span></div>';
-    s += '<div class="dz-g-alto"><div class="dz-quadrante">' + strumento(g) +
-      '<p class="dz-lettura"><b>' + n0(g.kcal) + '</b> kcal</p>' +
-      '<p class="dz-esito ' + q.k + '"><i aria-hidden="true">' + SEGNO[q.k] + '</i> ' + (diff == null ? esc(q.t) : diff >= 0 ? (g.stato === 'corso' ? 'restano ' : 'margine di ') + '<b>' + n0(diff) + '</b> kcal sulla soglia di ' + n0(soglia) : '<b>' + n0(-diff) + '</b> kcal oltre la soglia di ' + n0(soglia)) + '</p></div>';
-    s += '<div class="dz-g-macro">' + misuratore('Proteine', g.macro.p, r.proteine, 'g', g.stato === 'corso') + misuratore('Fibra', g.macro.f, r.fibra || [25, 30], 'g', g.stato === 'corso') + quote(g.macro) +
-      (g.macro.parziale ? '<p class="dz-piccolo">Macronutrienti sommati dai pasti che li riportano.</p>' : '') + '</div></div>';
-    const fatti = [];
-    if (g.deficit != null) fatti.push(['Bilancio stimato', (g.deficit >= 0 ? '−' : '+') + n0(Math.abs(g.deficit)) + ' kcal', (g.deficit >= 0 ? 'deficit' : 'surplus') + ' sul dispendio di ' + n0(g.tdee || r.tdee)]);
-    if (g.passi != null) fatti.push(['Passi', n0(g.passi), '']);
-    if (g.acqua != null) fatti.push(['Acqua dichiarata', '≥ ' + n1(g.acqua / 1000) + ' l', r.idratazione ? 'obiettivo ' + n1(r.idratazione) + ' l' : '']);
-    if (g.peso != null) fatti.push(['Peso', n1(g.peso) + ' kg', '']);
-    if (g.vita != null) fatti.push(['Vita', n1(g.vita) + ' cm', '']);
-    if (g.collo != null) fatti.push(['Collo', n1(g.collo) + ' cm', '']);
-    if (fatti.length) s += '<dl class="dz-fatti">' + fatti.map(f => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + (f[2] ? ' <small>' + esc(f[2]) + '</small>' : '') + '</dd></div>').join('') + '</dl>';
-    // pasti
-    if (g.pasti.length) {
-      const tot = g.pasti.reduce((t, p) => t + (p.kcal || 0), 0) || 1;
-      let stime = false;
-      s += '<h3>Pasti</h3><div class="dz-pasti">' + g.pasti.map(p => {
-        const m = p.macro, mm = [['P', m.p], ['C', m.c], ['G', m.g], ['fibra', m.f]].filter(x => x[1] != null);
-        return '<article class="dz-pasto"><header><h4>' + esc(p.nome) + '</h4>' + (p.ora ? '<time>' + esc(p.ora) + '</time>' : '') +
-          '<span class="quota" aria-hidden="true"><i style="width:' + Math.max(2, p.kcal / tot * 100).toFixed(1) + '%"></i></span><b class="k">' + n0(p.kcal) + ' <small>kcal</small></b></header>' +
-          '<table><tbody>' + p.righe.map(x => { if (x.stima) stime = true; return '<tr><td>' + esc(x.nome) + (x.stima ? '<sup title="quantità o valore stimato">*</sup>' : '') + '</td><td class="q">' + esc(x.quantita) + '</td><td class="k">' + n0(x.kcal) + '</td></tr>'; }).join('') + '</tbody></table>' +
-          (mm.length ? '<p class="mac">' + mm.map(x => '<span>' + x[0] + ' <b>' + n1(x[1]) + ' g</b></span>').join('') + '</p>' : '') +
-          (p.note ? '<details class="dz-nota"><summary>Annotazioni</summary><div class="dz-prosa">' + mdHtml(p.note) + '</div></details>' : '') + '</article>';
-      }).join('') + '</div>' + (stime ? '<p class="dz-piccolo">* quantità o valore stimato, non pesato né letto in etichetta.</p>' : '');
+    const r = modello.rif, tutte = date(), i = tutte.indexOf(sel);
+    if (i < 0) return '';
+    const g = modello.giorni.find(x => x.data === sel) || null;
+    const prima = tutte[i - 1], dopo = tutte[i + 1];
+    const inCorso = !!g && g.stato === 'in_corso';
+    let s = '<div class="dz-g-testa"><button class="icona" data-giorno="' + (prima || '') + '" aria-label="Giorno precedente"' + (prima ? '' : ' disabled') + '><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>' +
+      '<h2 tabindex="-1">' + esc(maiuscola(lunga(sel))) + '</h2>' +
+      '<button class="icona" data-giorno="' + (dopo || '') + '" aria-label="Giorno successivo"' + (dopo ? '' : ' disabled') + '><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>' +
+      '<span class="dz-timbro ' + (!g || inCorso ? 'corso' : 'chiusa') + '">' + (!g ? 'solo il dettaglio' : inCorso ? 'in corso' : 'giornata chiusa') + '</span></div>';
+    if (g) {
+      const q = giudizio(g), soglia = g.soglia || r.target;
+      const diff = soglia != null && g.kcal != null ? soglia - g.kcal : null;
+      s += '<div class="dz-g-alto"><div class="dz-quadrante">' + strumento(g) +
+        '<p class="dz-lettura"><b>' + n0(g.kcal) + '</b> kcal</p>' +
+        '<p class="dz-esito ' + q.k + '"><i aria-hidden="true">' + SEGNO[q.k] + '</i> ' + (diff == null ? esc(q.t) : diff >= 0 ? (inCorso ? 'restano ' : 'margine di ') + '<b>' + n0(diff) + '</b> kcal sulla soglia di ' + n0(soglia) : '<b>' + n0(-diff) + '</b> kcal oltre la soglia di ' + n0(soglia)) + '</p></div>' +
+        '<div class="dz-g-macro">' + misuratore('Proteine', g.macro.p, r.proteine, 'g', inCorso) + misuratore('Fibra', g.macro.f, r.fibra || [25, 30], 'g', inCorso) + quote(g.macro) +
+        (g.macro.parziale ? '<p class="dz-piccolo">Macronutrienti sommati dai pasti che li riportano.</p>' : '') + '</div></div>';
+      const fatti = [];
+      if (g.deficit != null) fatti.push(['Bilancio stimato', (g.deficit >= 0 ? '−' : '+') + n0(Math.abs(g.deficit)) + ' kcal', (g.deficit >= 0 ? 'deficit' : 'surplus') + ' sul dispendio di ' + n0(g.tdee || r.tdee)]);
+      else if (inCorso) fatti.push(['Bilancio', 'a giornata chiusa', 'la giornata in corso non conta nel deficit']);
+      if (g.passi != null) fatti.push(['Passi', n0(g.passi), '']);
+      if (g.acqua != null) fatti.push(['Acqua dichiarata', '≥ ' + n1(g.acqua / 1000) + ' l', r.idratazione ? 'obiettivo ' + n1(r.idratazione) + ' l' : '']);
+      if (g.peso != null) fatti.push(['Peso misurato', n1(g.peso) + ' kg', g.pesoCondizioni ? CONDIZ[g.pesoCondizioni] || g.pesoCondizioni : '']);
+      if (g.pesoDigiuno != null) fatti.push(['Peso a digiuno', n1(g.pesoDigiuno) + ' kg', 'stima']);
+      if (g.vita != null) fatti.push(['Vita', n1(g.vita) + ' cm', '']);
+      if (g.collo != null) fatti.push(['Collo', n1(g.collo) + ' cm', '']);
+      if (fatti.length) s += '<dl class="dz-fatti">' + fatti.map(f => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + (f[2] ? ' <small>' + esc(f[2]) + '</small>' : '') + '</dd></div>').join('') + '</dl>';
+      if (Array.isArray(g.pasti)) { if (g.pasti.length) s += pastiMd(g); }
+      else if (g.pasti) s += pastiCsv(g, inCorso);
+      if (g.note) s += '<details class="dz-nota grande" open><summary>Note del giorno</summary><div class="dz-prosa">' + mdHtml(g.note) + '</div></details>';
     }
-    if (g.note) s += '<details class="dz-nota grande" open><summary>Note del giorno</summary><div class="dz-prosa">' + mdHtml(g.note) + '</div></details>';
-    return s;
+    return s + dettaglioMd(sel);
+  }
+
+  /** La giornata in corso: un progressivo a parte, che non entra in medie, conteggi e deficit. */
+  function progressivo(ic) {
+    const r = modello.rif, soglia = ic.soglia || r.target;
+    const reg = ic.pasti && !Array.isArray(ic.pasti) ? NOMI_PASTI.filter(x => ic.pasti[x[0]] != null).map(x => x[1].toLowerCase()) : [];
+    const resto = soglia != null && ic.kcal != null ? soglia - ic.kcal : null;
+    const max = Math.max(soglia || 0, ic.kcal || 0, 1) * 1.05;
+    return '<div class="dz-progressivo"><div class="r"><span class="e">Giornata in corso, ' + esc(media(ic.data)) + '</span><span class="v">' + n0(ic.kcal) + ' <small>kcal finora</small></span></div>' +
+      '<div class="pista" role="img" aria-label="' + escA(n0(ic.kcal) + ' kcal' + (soglia ? ' su una soglia di ' + n0(soglia) : '')) + '"><i class="pieno" style="width:' + Math.min(100, (ic.kcal || 0) / max * 100).toFixed(1) + '%"></i>' +
+      (soglia ? '<i class="segno-soglia" style="left:' + (soglia / max * 100).toFixed(1) + '%"></i>' : '') + '</div>' +
+      '<p class="n">' + (resto == null ? '' : resto >= 0 ? 'restano ' + n0(resto) + ' kcal sulla soglia di ' + n0(soglia) : n0(-resto) + ' kcal oltre la soglia di ' + n0(soglia)) + (reg.length ? (resto == null ? '' : ' · ') + 'registrati: ' + reg.join(', ') : '') + '</p>' +
+      '<p class="dz-piccolo">Non entra in medie, conteggi e deficit finché la giornata non è chiusa.</p></div>';
   }
 
   function sintesi() {
     const r = modello.rif, o = ind;
     const t = [];
-    if (!o.chiusi) return '<p class="dz-piccolo">Gli indicatori compaiono quando almeno una giornata è chiusa: per ora il diario contiene solo la giornata in corso.</p>';
+    const corso = o.inCorso ? progressivo(o.inCorso) : '';
+    if (!o.chiusi) return corso + '<p class="dz-piccolo">Gli indicatori compaiono quando almeno una giornata è chiusa: per ora il diario contiene solo la giornata in corso.</p>';
     const sotto = r.target != null ? r.target - o.mediaKcal : null;
     t.push(tessera('Media giornaliera', n0(o.mediaKcal), 'kcal', sotto == null ? '' : (sotto >= 0 ? n0(sotto) + ' sotto' : n0(-sotto) + ' sopra') + ' la soglia di ' + n0(r.target), sotto == null ? '' : sotto >= 0 ? 'ok' : 'sopra'));
     if (o.mediaDeficit != null) t.push(tessera(o.mediaDeficit >= 0 ? 'Deficit medio' : 'Surplus medio', n0(Math.abs(o.mediaDeficit)), 'kcal al giorno', o.ritmoDeficit ? 'pari a circa ' + n1(o.ritmoDeficit) + ' kg a settimana' + (r.ritmo ? ' (piano: ' + n1(r.ritmo) + ')' : '') : r.tdeeSerie && r.tdeeSerie.length > 1 ? 'sul dispendio stimato giorno per giorno' : 'sul dispendio di ' + n0(r.tdee), o.mediaDeficit >= 0 ? 'ok' : 'sopra'));
@@ -453,21 +628,34 @@
     if (o.mediaP != null) { const p = r.proteine; t.push(tessera('Proteine medie', n1(o.mediaP), 'g al giorno', p ? (o.mediaP < p[0] ? '▼ sotto il minimo di ' + p[0] + ' g' : o.mediaP > p[1] ? '▲ oltre ' + p[1] + ' g' : '✓ nell\'intervallo ' + p[0] + '–' + p[1] + ' g') : '', p ? (o.mediaP < p[0] ? 'sotto' : 'ok') : '')); }
     if (o.mediaF != null) { const f = r.fibra || [25, 30]; t.push(tessera('Fibra media', n1(o.mediaF), 'g al giorno', o.mediaF < f[0] ? '▼ sotto i ' + f[0] + '–' + f[1] + ' g di riferimento' : '✓ nel riferimento ' + f[0] + '–' + f[1] + ' g', o.mediaF < f[0] ? 'sotto' : 'ok')); }
     if (o.mediaPassi != null) t.push(tessera('Passi', n0(o.mediaPassi), 'al giorno', 'media dei giorni con il dato'));
-    let s = '<div class="dz-tessere">' + t.join('') + '</div>';
+    let s = corso + '<div class="dz-tessere">' + t.join('') + '</div>';
     if (o.quote) s += '<div class="dz-riga-quote"><span class="e">Da dove viene l\'energia, in media</span>' + quote({ p: o.mediaP, c: o.mediaC, g: o.mediaG }) + '</div>';
     return s;
   }
 
   function peso() {
     const r = modello.rif, o = ind;
-    if (!o.peso) return '<p class="dz-piccolo">Nel diario non c\'è ancora un peso. Una riga come «Peso: 107,4 kg» nel giorno della pesata basta perché compaia qui.</p>';
-    let s = '<div class="dz-peso-testa"><p class="dz-lettura"><b>' + n1(o.peso.valore) + '</b> kg</p><p class="dz-piccolo">' + esc(media(o.peso.data)) + (o.peso.fonte === 'dichiarato' ? ', dichiarato' : '') +
-      (o.variazione ? ' · <b>' + (o.variazione > 0 ? '+' : '−') + n1(Math.abs(o.variazione)) + ' kg</b> dall\'inizio' : '') + '</p></div>';
+    if (!o.peso) return '<p class="dz-piccolo">Nel diario non c\'è ancora un peso. Il giorno della pesata basta compilare «peso_kg» (e «peso_condizioni») in giornaliero.csv.</p>';
+    const u = o.peso, t = o.pesoTendenza;
+    const mt = t ? modello.misure.find(x => x.data === t.data) : null;
+    const variazione = o.variazione ? ' · <b>' + (o.variazione > 0 ? '+' : '−') + n1(Math.abs(o.variazione)) + ' kg</b> dall\'inizio' : '';
+    let s;
+    if (t) {
+      s = '<div class="dz-peso-testa"><p class="dz-lettura"><b>' + n1(t.valore) + '</b> kg <small>a digiuno</small></p><p class="dz-piccolo">' + (mt && mt.stimaDigiuno != null ? 'stimato' : 'misurato') + ' ' + esc(media(t.data)) + variazione + '</p></div>';
+    } else {
+      s = '<div class="dz-peso-testa"><p class="dz-lettura"><b>' + n1(u.valore) + '</b> kg</p><p class="dz-piccolo">' + esc(media(u.data)) + (u.fonte === 'dichiarato' ? ', dichiarato' : '') + variazione + '</p></div>';
+    }
+    // il valore misurato si vede sempre, con le condizioni della pesata
+    const cond = etichettaPeso(u);
+    s += '<p class="dz-misurato">Ultima misura, ' + esc(media(u.data)) + ': <b>' + n1(u.valore) + ' kg</b>' + (cond ? ' <small>' + esc(cond) + '</small>' : '') + (t && (t.data !== u.data || t.valore !== u.valore) ? '<span class="dz-piccolo"> · la tendenza usa il peso a digiuno</span>' : '') + '</p>';
     if (r.pesoObiettivo != null) {
       s += '<div class="dz-mis" data-stato="percorso"><div class="pista" role="img" aria-label="' + escA('Percorso verso l\'obiettivo: ' + Math.round((o.progresso || 0) * 100) + '%') + '"><i class="pieno" style="width:' + ((o.progresso || 0) * 100).toFixed(1) + '%"></i></div>' +
         '<div class="estremi"><span>' + (o.pesoIniziale ? n1(o.pesoIniziale.peso) : '') + '</span><span>obiettivo ' + n1(r.pesoObiettivo) + ' kg</span></div></div>';
     }
     s += '<div class="dz-grafico" data-grafico="peso"></div>';
+    const haMis = modello.misure.some(m => m.peso != null && m.tendenza !== m.peso && m.fonte !== 'dichiarato'), haDich = modello.misure.some(m => m.fonte === 'dichiarato' && m.peso != null);
+    s += '<p class="dz-leg">' + (modello.misure.some(m => m.tendenza != null) ? '<span><i class="ch pt"></i>tendenza a digiuno</span>' : '<span><i class="ch pt"></i>peso</span>') + (haMis ? '<span><i class="ch pm"></i>misurato in altre condizioni</span>' : '') +
+      (haDich ? '<span><i class="ch pd"></i>dichiarato</span>' : '') + (r.ritmo ? '<span><i class="ch pi"></i>piano (' + n1(r.ritmo) + ' kg a settimana)</span>' : '') + '</p>';
     const righe = [];
     if (o.bmi) righe.push(['BMI', n1(o.bmi) + (o.bmiObiettivo ? ' <small>→ ' + n1(o.bmiObiettivo) + ' all\'obiettivo</small>' : '')]);
     if (o.daPerdere != null) righe.push(['Da perdere', n1(o.daPerdere) + ' kg']);
@@ -476,31 +664,63 @@
     righe.push(['Vita', o.vita ? n1(o.vita.valore) + ' cm' + (o.vitaAltezza ? ' <small>vita/statura ' + o.vitaAltezza.toLocaleString('it-IT', { maximumFractionDigits: 2 }) + '</small>' : '') : '<small>da rilevare</small>']);
     righe.push(['Collo', o.collo ? n1(o.collo.valore) + ' cm' : '<small>da rilevare</small>']);
     s += '<dl class="dz-elenco">' + righe.map(x => '<div><dt>' + x[0] + '</dt><dd>' + x[1] + '</dd></div>').join('') + '</dl>';
-    const mis = modello.misure.slice().reverse();
-    s += '<h3>Misure registrate</h3><div class="dz-scorri"><table class="dz-tab dz-misure"><thead><tr><th>Data</th><th>Peso</th><th>Vita</th><th>Collo</th></tr></thead><tbody>' +
-      mis.slice(0, 8).map(x => '<tr><td>' + esc(corta(x.data) + ' ' + x.data.slice(0, 4)) + '</td><td class="k">' + (x.peso == null ? '—' : n1(x.peso) + ' kg') + '</td><td class="k">' + (x.vita == null ? '—' : n1(x.vita) + ' cm') + '</td><td class="k">' + (x.collo == null ? '—' : n1(x.collo) + ' cm') + '</td></tr>').join('') +
+    const mis = modello.misure.slice().reverse(), contendenza = mis.some(x => x.tendenza != null);
+    const conVita = mis.some(x => x.vita != null), conCollo = mis.some(x => x.collo != null);
+    s += '<h3>Misure registrate</h3><div class="dz-scorri"><table class="dz-tab dz-misure"><thead><tr><th>Data</th><th>Misurato</th>' + (contendenza ? '<th>A digiuno</th>' : '') + (conVita ? '<th>Vita</th>' : '') + (conCollo ? '<th>Collo</th>' : '') + '</tr></thead><tbody>' +
+      mis.slice(0, 8).map(x => '<tr><td>' + esc(corta(x.data) + ' ' + x.data.slice(0, 4)) + '</td><td class="k">' + (x.peso == null ? '—' : n1(x.peso) + ' kg' + (etichettaPeso(x) ? ' <small>' + esc(etichettaPeso(x)) + '</small>' : '')) + '</td>' +
+        (contendenza ? '<td class="k">' + (x.tendenza == null ? '—' : n1(x.tendenza) + ' kg' + (x.stimaDigiuno != null ? ' <small>stima</small>' : '')) + '</td>' : '') +
+        (conVita ? '<td class="k">' + (x.vita == null ? '—' : n1(x.vita) + ' cm') + '</td>' : '') + (conCollo ? '<td class="k">' + (x.collo == null ? '—' : n1(x.collo) + ' cm') + '</td>' : '') + '</tr>').join('') +
       '</tbody></table></div>' + (mis.length > 8 ? '<p class="dz-piccolo">Le ultime 8 di ' + mis.length + '.</p>' : '');
     return s;
   }
 
   function tabella() {
-    return '<div class="dz-scorri"><table class="dz-tab"><thead><tr><th>Giorno</th><th>Stato</th><th>kcal</th><th>Soglia</th><th>Proteine</th><th>Carboidrati</th><th>Grassi</th><th>Fibra</th><th>Bilancio</th></tr></thead><tbody>' +
+    return '<div class="dz-scorri"><table class="dz-tab"><thead><tr><th>Giorno</th><th>Stato</th><th>kcal</th><th>Soglia</th><th>Proteine</th><th>Carboidrati</th><th>Grassi</th><th>Fibra</th><th>Bilancio</th><th>Dettaglio</th></tr></thead><tbody>' +
       modello.giorni.slice().reverse().map(g => '<tr><td><button class="filo" data-giorno="' + g.data + '">' + esc(corta(g.data) + ' ' + g.data.slice(0, 4)) + '</button></td><td>' + esc(giudizio(g).t) + '</td><td class="k">' + n0(g.kcal) + '</td><td class="k">' + n0(g.soglia) + '</td>' +
-        ['p', 'c', 'g', 'f'].map(k => '<td class="k">' + (g.macro[k] == null ? '—' : n1(g.macro[k]) + ' g') + '</td>').join('') + '<td class="k">' + (g.deficit == null ? '—' : (g.deficit >= 0 ? '−' : '+') + n0(Math.abs(g.deficit))) + '</td></tr>').join('') + '</tbody></table></div>';
+        ['p', 'c', 'g', 'f'].map(k => '<td class="k">' + (g.macro[k] == null ? '—' : n1(g.macro[k]) + ' g') + '</td>').join('') + '<td class="k">' + (g.deficit == null ? '—' : (g.deficit >= 0 ? '−' : '+') + n0(Math.abs(g.deficit))) + '</td>' +
+        '<td>' + (haDettaglio(g.data) ? '<span aria-label="c\'è il file del giorno">✓</span>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
   }
 
   function fonte() {
     const g = modello.giorni, u = g[g.length - 1];
-    const q = st.modificato ? 'file del ' + new Date(st.modificato).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace('.', '') : st.origine === 'remoto' ? 'ricevuto da GitHub' : '';
-    return g.length + (g.length === 1 ? ' giorno registrato' : ' giorni registrati') + ', l\'ultimo ' + media(u.data) + (q ? ' · ' + q : '');
+    const q = st.modificato ? 'cartella del ' + new Date(st.modificato).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace('.', '') : st.origine === 'remoto' ? 'ricevuto da GitHub' : '';
+    return g.length + (g.length === 1 ? ' giorno registrato' : ' giorni registrati') + ', l\'ultimo ' + media(u.data) + (q ? ' · ' + q : '') + (modello.origine === 'md' ? ' · dal vecchio file diario-alimentare.md' : '');
+  }
+
+  /** I documenti della cartella (riferimento, settimane, prodotti) e l'elenco dei file dei giorni. Il testo si compone all'apertura. */
+  function documenti() {
+    const dd = modello.documenti || [], gm = modello.dettagli || [];
+    if (!dd.length && !gm.length) return '';
+    return '<section class="dz-foglio dz-doc" aria-labelledby="dz-t4"><h2 id="dz-t4">Documenti del diario</h2>' +
+      dd.map(x => '<details class="dz-nota grande" data-doc="' + escA(x.percorso) + '"><summary>' + esc(x.titolo) + ' <small>' + esc(x.percorso) + '</small></summary><div class="dz-prosa"></div></details>').join('') +
+      (gm.length ? '<details class="dz-nota"><summary>Giorni con il dettaglio <small>' + gm.length + '</small></summary><ul class="dz-lista-giorni">' +
+        gm.map(x => '<li><button class="filo" data-giorno="' + x.data + '"' + (x.data === sel ? ' aria-current="true"' : '') + '>' + esc(corta(x.data) + ' ' + x.data.slice(0, 4)) + '</button></li>').join('') + '</ul></details>' : '') + '</section>';
+  }
+  function riempiDoc(d) {
+    const p = d.dataset.doc, c = $('.dz-prosa', d);
+    if (!c || c.dataset.pronto === p) return;
+    const md = st.file[p];
+    if (md != null) { c.innerHTML = mdHtml(md); c.dataset.pronto = p; }
+    else if (nonScaricati.has(p)) c.innerHTML = '<p class="dz-piccolo">Non riesco a scaricare questo file: serve il collegamento a GitHub.</p>';
+    else if (st.shas[p] && opz.scarica) { c.innerHTML = '<p class="dz-piccolo">Scarico il file da GitHub…</p>'; carica(p); }
+    else c.innerHTML = '<p class="dz-piccolo">Questo file non è ancora su questo dispositivo: si legge scegliendo di nuovo la cartella del diario.</p>';
+  }
+  /** Un file arrivato da GitHub dopo il disegno: lo si mette dove serve, senza ridisegnare tutto. */
+  function dopoCarico(p) {
+    if (!el) return;
+    const m = p.match(/^giorni\/(\d{4}-\d{2}-\d{2})\.md$/);
+    if (m) { if (m[1] === sel) { const g = $('.dz-giorno', el); if (g) g.innerHTML = dettaglio(); } return; }
+    const d = $$('details[data-doc]', el).find(x => x.dataset.doc === p);
+    if (d) { const c = $('.dz-prosa', d); if (c) c.dataset.pronto = ''; if (d.open) riempiDoc(d); }
   }
 
   /* ------------------------------------------------------------ disegno */
   function vuoto() {
     el.innerHTML = '<div class="dz"><section class="dz-foglio dz-benvenuto"><h2>Diario alimentare</h2>' +
-      '<p>Qui BiaWrite legge il file <code>diario-alimentare.md</code> e ne ricava il quadro della dieta: calorie nel tempo, peso, indicatori, calendario e dettaglio di ogni giorno.</p><p><b>Sola lettura.</b> BiaWrite non può modificare il diario: lo apre senza permesso di scrittura e qui dentro non c\'è nulla con cui cambiarlo.</p>' +
-      '<p><button class="tasto pieno" data-a="aggiorna">Scegli il file del diario</button></p>' +
-      '<p class="dz-piccolo">Una copia di ciò che è stato letto resta su questo dispositivo e, se GitHub è collegato, nel tuo repository privato (cartella <code>diario/</code>), per vederlo dagli altri dispositivi: si può escludere dalle impostazioni. Non finisce mai nel sito pubblico dell\'app.</p></section></div>';
+      '<p>Qui BiaWrite legge la cartella <code>diario_alimentare</code>: i numeri vengono da <code>giornaliero.csv</code>, il dettaglio di ogni giornata da <code>giorni/AAAA-MM-GG.md</code>, e poi <code>riferimento.md</code>, i riepiloghi <code>settimane-AAAA.md</code> e <code>prodotti.md</code>. Ne ricava il quadro della dieta: calorie nel tempo, peso, indicatori, calendario e dettaglio di ogni giorno.</p>' +
+      '<p><b>Sola lettura.</b> BiaWrite non può modificare il diario: lo apre senza permesso di scrittura e qui dentro non c\'è nulla con cui cambiarlo.</p>' +
+      '<p><button class="tasto pieno" data-a="aggiorna">Scegli la cartella del diario</button></p>' +
+      '<p class="dz-piccolo">Se la cartella non ha ancora <code>giornaliero.csv</code>, vale il vecchio file <code>diario-alimentare.md</code>. Una copia di ciò che è stato letto resta su questo dispositivo e, se GitHub è collegato, nel tuo repository privato (cartella <code>diario/</code>), per vederlo dagli altri dispositivi: si può escludere dalle impostazioni. Non finisce mai nel sito pubblico dell\'app.</p></section></div>';
   }
   function disegna() {
     if (!el) return;
@@ -508,7 +728,7 @@
     const alto = el.scrollTop;
     const avv = modello.avvisi.length ? '<details class="dz-avvisi"><summary>' + modello.avvisi.length + (modello.avvisi.length === 1 ? ' incongruenza' : ' incongruenze') + ' nel file</summary><ul>' + modello.avvisi.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul></details>' : '';
     el.innerHTML = '<div class="dz">' +
-      '<header class="dz-testa"><p class="dz-fonte">' + esc(maiuscola(fonte())) + '</p>' + avv + '<span class="dz-sola" title="BiaWrite legge il diario e non può modificarlo">sola lettura</span><button class="tasto bordo" data-a="aggiorna">' + (handle || (root.BiaMac && root.BiaMac.haDiario) ? 'Rileggi il file' : 'Leggi il file') + '</button></header>' +
+      '<header class="dz-testa"><p class="dz-fonte">' + esc(maiuscola(fonte())) + '</p>' + avv + '<span class="dz-sola" title="BiaWrite legge il diario e non può modificarlo">sola lettura</span><button class="tasto bordo" data-a="aggiorna">' + (handle || (root.BiaMac && root.BiaMac.haDiario) ? 'Rileggi il diario' : 'Scegli la cartella') + '</button></header>' +
       '<div class="dz-griglia">' +
       '<section class="dz-foglio dz-andamento" aria-labelledby="dz-t1"><div class="dz-foglio-testa"><h2 id="dz-t1">Calorie</h2>' +
         '<div class="dz-filtri" role="group" aria-label="Periodo">' + [[30, '30 giorni'], [90, '90 giorni'], [0, 'Tutto']].map(x => '<button data-a="periodo" data-v="' + x[0] + '" aria-pressed="' + (intervallo === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
@@ -518,7 +738,8 @@
       '<section class="dz-foglio dz-indici" aria-labelledby="dz-t3"><h2 id="dz-t3">In sintesi <small>' + (ind.chiusi ? 'sulle ' + ind.chiusi + ' giornate chiuse' : '') + '</small></h2>' + sintesi() + '</section>' +
       '<section class="dz-foglio dz-cal" aria-label="Calendario">' + calendario() + '</section>' +
       '<section class="dz-foglio dz-giorno" aria-label="Il giorno scelto">' + dettaglio() + '</section>' +
-      (modello.sezioni.length ? '<section class="dz-foglio dz-scheda" aria-labelledby="dz-t4"><h2 id="dz-t4">Scheda</h2>' + modello.sezioni.map((x, i) => '<details class="dz-nota grande"' + (i === 0 ? ' open' : '') + '><summary>' + esc(x.titolo) + '</summary><div class="dz-prosa">' + mdHtml(x.md) + '</div></details>').join('') + '</section>' : '') +
+      documenti() +
+      (modello.sezioni.length ? '<section class="dz-foglio dz-scheda" aria-labelledby="dz-t5"><h2 id="dz-t5">Scheda</h2>' + modello.sezioni.map((x, i) => '<details class="dz-nota grande"' + (i === 0 ? ' open' : '') + '><summary>' + esc(x.titolo) + '</summary><div class="dz-prosa">' + mdHtml(x.md) + '</div></details>').join('') + '</section>' : '') +
       '</div></div><div class="dz-fumetto" role="status" hidden></div>';
     grafici();
     el.scrollTop = alto;
@@ -537,7 +758,7 @@
 
   /* ------------------------------------------------------------ gesti */
   function scegli(d, porta) {
-    if (!d || !modello.giorni.some(g => g.data === d)) return;
+    if (!d || !date().includes(d)) return;
     sel = d; mese = d.slice(0, 7);
     $('.dz-cal', el).innerHTML = calendario();
     $('.dz-giorno', el).innerHTML = dettaglio();
@@ -558,8 +779,10 @@
     } else if (bersaglio.dataset.peso) {
       const m = modello.misure.find(x => x.data === bersaglio.dataset.peso);
       if (!m) return;
-      agg(n1(m.peso) + ' kg', 'v'); agg(maiuscola(media(m.data)) + ' ' + m.data.slice(0, 4), 'd');
-      if (m.fonte === 'dichiarato') agg('dichiarato', 's');
+      const v = m.tendenza != null ? m.tendenza : m.peso;
+      agg(n1(v) + ' kg' + (m.tendenza != null ? ' a digiuno' : ''), 'v'); agg(maiuscola(media(m.data)) + ' ' + m.data.slice(0, 4), 'd');
+      if (m.tendenza != null && m.stimaDigiuno != null) agg('stima a digiuno', 's');
+      if (m.peso != null && m.peso !== m.tendenza) agg('misurato ' + n1(m.peso) + ' kg' + (etichettaPeso(m) ? ', ' + etichettaPeso(m) : ''), 's');
     } else return;
     f.hidden = false;
     const r = bersaglio.getBoundingClientRect(), b = el.getBoundingClientRect();
@@ -601,12 +824,13 @@
     el.addEventListener('pointerover', su); el.addEventListener('focusin', su);
     el.addEventListener('pointerout', giu); el.addEventListener('focusout', giu);
     el.addEventListener('scroll', () => fumetto(null), { passive: true });
+    el.addEventListener('toggle', e => { const d = e.target; if (d && d.open && d.dataset && d.dataset.doc) riempiDoc(d); }, true);
     if (root.ResizeObserver) {
       let largo = 0, t = 0;
       osserva = new ResizeObserver(() => { const w = el.clientWidth; if (w && w !== largo) { largo = w; clearTimeout(t); t = setTimeout(grafici, 60); } });
       osserva.observe(el);
     }
-    document.addEventListener('visibilitychange', () => { if (aperto && !document.hidden) rileggi(false); });
+    document.addEventListener('visibilitychange', () => { if (aperto && !document.hidden) rileggi(false).catch(e => opz.avviso(e.message || 'La cartella non si può rileggere.', 8000)); });
   }
 
   /** Apre il cockpit dentro `contenitore`; se c'è un file ricordato e il permesso è già dato, lo rilegge. */
@@ -614,31 +838,33 @@
     await avvia();
     if (el !== contenitore) { el = contenitore; collega(); }
     aperto = true;
+    nonScaricati.clear();
     if (modello) { sel = modello.giorni[modello.giorni.length - 1].data; mese = sel.slice(0, 7); }
     disegna();
     el.scrollTop = 0;
-    rileggi(false);
+    rileggi(false).catch(e => opz.avviso(e.message || 'La cartella non si può rileggere.', 8000));
   }
   function chiudi() { aperto = false; if (el) fumetto(null); }
 
   /* ------------------------------------------------------------ il pulsante sulla plancia */
   function pulsanteHtml() {
-    let riga = 'scegli il file del diario', etichetta = 'tocca per caricare il diario', graf = '';
+    let riga = 'scegli la cartella del diario', etichetta = 'tocca per caricare il diario', graf = '';
     if (modello) {
       const gg = modello.giorni, u = gg[gg.length - 1], ult = gg.slice(-12), soglia = u.soglia || modello.rif.target;
       etichetta = gg.length + (gg.length === 1 ? ' giorno' : ' giorni') + ' · ' + corta(u.data);
       riga = corta(u.data) + ' · ' + n0(u.kcal) + (soglia ? ' di ' + n0(soglia) : '') + ' kcal';
       const max = Math.max(...ult.map(g => g.kcal || 0), soglia || 0, 1) * 1.08;
       graf = '<svg class="pl-graf" viewBox="0 0 ' + (ult.length * 7 + 1) + ' 30" aria-hidden="true">' + (soglia ? '<line x1="0" x2="' + (ult.length * 7 + 1) + '" y1="' + (30 - soglia / max * 28).toFixed(1) + '" y2="' + (30 - soglia / max * 28).toFixed(1) + '"/>' : '') +
-        ult.map((g, k) => '<rect x="' + (1 + k * 7) + '" width="5" rx="1" y="' + (30 - (g.kcal || 0) / max * 28).toFixed(1) + '" height="' + ((g.kcal || 0) / max * 28).toFixed(1) + '"' + (g.stato === 'corso' ? ' class="c"' : '') + '/>').join('') + '</svg>';
+        ult.map((g, k) => '<rect x="' + (1 + k * 7) + '" width="5" rx="1" y="' + (30 - (g.kcal || 0) / max * 28).toFixed(1) + '" height="' + ((g.kcal || 0) / max * 28).toFixed(1) + '"' + (g.stato === 'in_corso' ? ' class="c"' : '') + '/>').join('') + '</svg>';
     }
     return '<button class="pl-diario" data-t="diario" aria-label="' + escA('Diario alimentare, ' + etichetta) + '"><svg class="pl-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M9.3 19V5M14.6 19v-7M20 19V8"/></svg>' +
       '<span class="pl-testo"><b>Diario alimentare</b><small>' + esc(riga) + '</small></span>' + graf + '</button>';
   }
 
   root.BiaCruscotto = {
-    avvia, apri, chiudi, imposta, segnaInviato, svuota, aggiorna, rileggi, pulsanteHtml,
-    stato: () => ({ testo: st.testo, sha: st.sha, sporco: st.sporco, origine: st.origine, giorni: modello ? modello.giorni.length : 0 }),
+    avvia, apri, chiudi, imposta, impostaCartella, impostaRemoto, carica, segnaInviato, svuota, aggiorna, rileggi, pulsanteHtml,
+    /** `file`: percorso → testo dei file noti; `shas`: percorso → impronta di tutti i file del diario (anche quelli non ancora scaricati). */
+    stato: () => ({ file: st.file, shas: st.shas, sporco: st.sporco, origine: st.origine, giorni: modello ? modello.giorni.length : 0 }),
     get modello() { return modello; }, get indicatori() { return ind; },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -18,13 +18,13 @@
   caso('date in tre forme', () => uguale([D.data('22 novembre 2026').iso, D.data('il 02/05/2026').iso, D.data('2026-11-20').iso, D.data('31/02/2026'), D.data('niente')], ['2026-11-22', '2026-05-02', '2026-11-20', null, null]));
   caso('dati di riferimento', () => { const r = D.leggi(TESTA + GIORNO).rif; return [uguale([r.data, r.sesso, r.eta, r.statura, r.peso, r.pesoObiettivo, r.ritmo, r.bmr, r.tdee, r.target, r.proteine, r.idratazione], ['2026-03-01', 'F', 41, 1.65, 74, 62, 0.4, 1400, 1960, 1500, [80, 100], 1.8]), r]; });
   caso('il peso obiettivo non è scambiato per il peso', () => D.leggi('# D\n## Dati di riferimento\n- Peso obiettivo: 62 kg; statura 1,65 m, peso 74 kg\n### 2 marzo 2026\n' + PASTO('Pranzo', '', [['a', '1', '10']])).rif.peso === 74);
-  caso('giorno chiuso: totale, soglia, stato', () => { const g = D.leggi(TESTA + GIORNO).giorni[0]; return [g.data === '2026-03-02' && g.stato === 'chiusa' && g.kcal === 1310 && g.soglia === 1500 && g.deficit === 650, g]; });
+  caso('giorno chiuso: totale, soglia, stato', () => { const g = D.leggi(TESTA + GIORNO).giorni[0]; return [g.data === '2026-03-02' && g.stato === 'chiuso' && g.kcal === 1310 && g.soglia === 1500 && g.deficit === 650, g]; });
   caso('macronutrienti dal riepilogo', () => uguale(D.leggi(TESTA + GIORNO).giorni[0].macro, { c: 150, p: 82.5, g: 40, f: 21 }));
   caso('pasti: nome, ora, righe, totale', () => { const p = D.leggi(TESTA + GIORNO).giorni[0].pasti; return [p.length === 2 && p[0].nome === 'Colazione' && p[0].ora === '07:30' && p[0].kcal === 236 && p[0].righe.length === 2 && p[1].kcal === 1074 && p[1].righe.length === 4, p]; });
   caso('stime marcate con (*) o con ≈', () => { const r = D.leggi(TESTA + GIORNO).giorni[0].pasti; return uguale(r[0].righe.map(x => x.stima).concat(r[1].righe.map(x => x.stima)), [true, false, false, true, false, false]) && r[0].righe[0].nome === 'Latte'; });
   caso('macronutrienti del pasto, zuccheri compresi', () => uguale(D.leggi(TESTA + GIORNO).giorni[0].pasti[0].macro, { c: 40, p: 11, g: 4, f: 3, z: 12 }));
-  caso('giornata in corso', () => { const g = D.leggi(TESTA + '### 3 marzo 2026 — IN CORSO: progressivo ≈ 318 kcal (soglia 1500, residuo ≈ 1182)\nProgressivo macronutrienti: carboidrati ≈ 54 g, proteine ≈ 13 g, grassi ≈ 5 g, fibra ≈ 7 g.\n\n' + PASTO('Colazione', '08:50', [['Latte', '200 g', '92'], ['Mela', '200 g', '226']], 318)).giorni[0]; return [g.stato === 'corso' && g.kcal === 318 && g.deficit === null && g.macro.p === 13, g]; });
-  caso('senza indicazione: chiuso se è passato, in corso se è oggi', () => { const t = TESTA + '### 3 marzo 2026\n' + PASTO('Pranzo', '', [['a', '1', '400']]); return D.leggi(t, '2026-03-05').giorni[0].stato === 'chiusa' && D.leggi(t, '2026-03-03').giorni[0].stato === 'corso'; });
+  caso('giornata in corso', () => { const g = D.leggi(TESTA + '### 3 marzo 2026 — IN CORSO: progressivo ≈ 318 kcal (soglia 1500, residuo ≈ 1182)\nProgressivo macronutrienti: carboidrati ≈ 54 g, proteine ≈ 13 g, grassi ≈ 5 g, fibra ≈ 7 g.\n\n' + PASTO('Colazione', '08:50', [['Latte', '200 g', '92'], ['Mela', '200 g', '226']], 318)).giorni[0]; return [g.stato === 'in_corso' && g.kcal === 318 && g.deficit === null && g.macro.p === 13, g]; });
+  caso('senza indicazione: chiuso se è passato, in corso se è oggi', () => { const t = TESTA + '### 3 marzo 2026\n' + PASTO('Pranzo', '', [['a', '1', '400']]); return D.leggi(t, '2026-03-05').giorni[0].stato === 'chiuso' && D.leggi(t, '2026-03-03').giorni[0].stato === 'in_corso'; });
   caso('titolo con data numerica e giorno della settimana davanti', () => uguale(D.leggi(TESTA + '### 04/03/2026 — GIORNATA CHIUSA: 900 kcal\n' + PASTO('Cena', '', [['a', '1', '900']]) + '\n### Giovedì 5 marzo 2026\n' + PASTO('Cena', '', [['a', '1', '700']])).giorni.map(g => [g.data, g.kcal]), [['2026-03-04', 900], ['2026-03-05', 700]]));
   caso('senza totale nel titolo vale la somma dei pasti', () => D.leggi(TESTA + '### 6 marzo 2026\n' + PASTO('Pranzo', '', [['a', '1', '400'], ['b', '1', '150']]) + PASTO('Cena', '', [['c', '1', '600']], 600)).giorni[0].kcal === 1150);
   caso('senza riepilogo i macronutrienti sono la somma dei pasti', () => { const g = D.leggi(TESTA + '### 6 marzo 2026 — GIORNATA CHIUSA: 500 kcal\n' + PASTO('Pranzo', '', [['a', '1', '300']]) + '\nMacronutrienti: carboidrati ≈ 30 g, proteine ≈ 20,5 g, grassi ≈ 9 g, fibra ≈ 4 g.\n\n' + PASTO('Cena', '', [['c', '1', '200']]) + '\nMacronutrienti (etichetta): carboidrati 8,5 g, proteine 17 g, grassi 2,7 g, fibra 1,7 g.\n').giorni[0]; return [uguale([g.macro.c, g.macro.p, g.macro.g, g.macro.f], [38.5, 37.5, 11.7, 5.7]), g.macro]; });
@@ -78,6 +78,108 @@
   });
   caso('indicatori: quota di energia da proteine, carboidrati, grassi', () => { const q = D.indicatori(D.leggi(TESTA + '### 2 marzo 2026 — GIORNATA CHIUSA: 1300 kcal\nRiepilogo: carboidrati ≈ 100 g, proteine ≈ 100 g, grassi ≈ 100 g.\n' + PASTO('Cena', '', [['c', '1', '1300']]))).quote; return [Math.abs(q[0] - 400 / 1700) < 1e-9 && Math.abs(q[2] - 900 / 1700) < 1e-9, q]; });
   caso('indicatori di un diario con il solo giorno in corso', () => { const o = D.indicatori(D.leggi(TESTA + '### 5 marzo 2026 — IN CORSO: progressivo ≈ 200 kcal\n' + PASTO('Colazione', '', [['c', '1', '200']]))); return o.chiusi === 0 && o.mediaKcal === null && o.kgTeorici === null && o.serie === 0; });
+
+  /* ---------------------------------------------------------------- il diario a più file: giornaliero.csv */
+  const CSV = [
+    'data,stato,kcal,soglia_kcal,tdee_kcal,carboidrati_g,proteine_g,grassi_g,fibra_g,colazione_kcal,pranzo_kcal,spuntini_kcal,cena_kcal,peso_kg,peso_condizioni,peso_digiuno_stima_kg,vita_cm,collo_cm,passi,note',
+    '2026-11-20,chiuso,1615,1800,2330,158,92,64,22,375,535,148,557,108.0,non_standard,,,,4115,"Peso dichiarato, condizioni non standardizzate"',
+    '2026-11-21,chiuso,1571,1800,2330,193,97,44,13,296,395,130,750,,,,,,2431,"Pizza margherita a cena"',
+    '2026-11-22,chiuso,1490,1800,2330,209,85,37,22,318,678,155,339,,,,,,1078,""',
+    '2026-11-23,chiuso,1469,1800,2314,203,97,33,26,318,569,151,431,106.8,dopo_colazione,106.4,,,4217,""',
+    '2026-11-24,chiuso,1345,1800,2314,162.5,77,42.5,20,337,314,215,479,,,,,,3570,"Passi parziali alle 19:55"',
+    '2026-11-25,chiuso,1422,1800,2314,171.5,81.5,46,28.5,333,455,166,468,,,,,,,""',
+    '2026-11-26,chiuso,1622,1800,2293,151,109,64,16,352,417,0,853,105.1,dopo_colazione,104.6,,,,""',
+    '2026-11-27,chiuso,1739,1800,2293,194.5,75,76,20,332,712,0,695,,,,,,,""',
+    '2026-11-28,chiuso,1545,1800,2293,199,81,45,16.5,357,434,4,750,,,,,,,"Pizza margherita a cena"',
+    '2026-11-29,chiuso,1494,1800,2287,180,85.5,46,23,318,654,168,354,104.6,dopo_colazione,104.2,,,,""',
+    '2026-11-30,chiuso,1510,1800,2294,187,105.5,39.5,24.5,323,573,168,446,105.2,dopo_colazione,104.7,,,,"Pesata settimanale (dopo colazione)"',
+    '2026-12-01,in_corso,333,1800,2290,57,13,5,7.5,333,,,,104.8,dopo_colazione,104.3,,,,""',
+  ];
+  const CSV_TXT = CSV.join('\n') + '\n';
+  const RIFERIMENTO = '# Riferimento\n\n## Dati di partenza\n- Statura e peso. Peso di partenza 108 kg (20/11/2026, dichiarato; BMI ≈ 33,3). Obiettivo 85 kg (BMI ≈ 26,2), con perdita di ≈ 0,5 kg/settimana.\n' +
+    '- Soglia giornaliera 1800 kcal (mai sotto 1500 kcal); proteine 100-120 g/die; fibra 25-30 g/die; acqua almeno 2 l.\n\n## Ricalcoli\n- Ricalcolo del 23/11/2026: TDEE ≈ 2999 kcal (dato che il CSV prevale, questo non conta)\n';
+  const CARTELLA = { 'giornaliero.csv': CSV_TXT, 'riferimento.md': RIFERIMENTO, 'giorni/2026-11-30.md': '# 30 novembre 2026\n\n| Alimento | kcal |\n|---|---|\n| Pane | 100 |\n', 'giorni/2026-11-29.md': '# 29 novembre\n', 'settimane-2026.md': '# Settimane 2026\n\n## Settimana 47\ntesto\n', 'prodotti.md': '# Prodotti\n\n- Latte\n- Pane\n' };
+  const NOTA_DIFFICILE = '2026-11-19,chiuso,1700,1800,2330,,,,,,,,,,,,,,,"Cena da Mario, ""pizza"" e birra, poi: ""basta!""\nsecondo rigo della nota"';
+  const M = () => D.leggiCartella(CARTELLA, '2026-12-01');
+  const G = (m, d) => m.giorni.find(g => g.data === d);
+
+  caso('CSV: apici, virgole, apici doppiati e a capo dentro i campi (RFC 4180)', () => { const r = D.csv('a,"b,c","d ""e"" f","g\nh",\n1,2,3,4,5\n').righe; return [uguale(r, [['a', 'b,c', 'd "e" f', 'g\nh', ''], ['1', '2', '3', '4', '5']]), r]; });
+  caso('CSV: BOM, fine riga CRLF e CR, righe vuote, campo vuoto fra apici', () => { const r = D.csv('﻿a,b\r\n\r\n"",x\r\n1,2\r3,4').righe; return [uguale(r, [['a', 'b'], ['', 'x'], ['1', '2'], ['3', '4']]), r]; });
+  caso('CSV: un campo fra apici lasciato aperto è segnalato', () => { const c = D.csv('a,"b\nc'); return c.avvisi.length === 1 && c.righe[0][1] === 'b\nc'; });
+  caso('CSV: la riga dei giorni — vuoto è null, i numeri sono numeri', () => { const g = G(M(), '2026-11-24'); return [g.kcal === 1345 && g.carboidrati === 162.5 && g.grassi === 42.5 && g.peso === null && g.pesoCondizioni === null && g.vita === null && g.collo === null && g.passi === 3570 && g.pasti.colazione === 337, g]; });
+  caso('CSV: le colonne si leggono per nome: ordine diverso, colonne sconosciute ignorate, colonne assenti', () => {
+    const t = 'passi,futura,kcal,DATA,stato\n1000,x,1500,2026-11-20,chiuso\n';
+    const g = D.leggiCsv(t).giorni[0];
+    return [g.data === '2026-11-20' && g.kcal === 1500 && g.passi === 1000 && g.tdee === null && g.soglia === null && g.pasti.cena === null && g.deficit === null, g];
+  });
+  caso('CSV: senza la colonna «data» è un errore chiaro', () => { try { D.leggiCsv('kcal,stato\n1,chiuso\n'); return false; } catch (e) { return /data/.test(e.message); } });
+  caso('CSV: dati non validi segnalati e ignorati, senza fermarsi', () => {
+    const c = D.leggiCsv('data,stato,kcal,passi\n2026-11-20,chiuso,"1,500",10\n2026-13-45,chiuso,1,1\n2026-11-21,boh,1500,1,5\n2026-11-22,chiuso,1500,abc\n');
+    const g = c.giorni;
+    return [g.length === 3 && g[0].kcal === null && g[1].stato === 'chiuso' && g[2].passi === null && c.avvisi.length === 4, c.avvisi];
+  });
+  caso('CSV: stato assente → chiuso, o in corso se la data è oggi o dopo', () => { const g = D.leggiCsv('data,kcal\n2026-11-20,1\n2026-12-01,2\n', '2026-12-01').giorni; return g[0].stato === 'chiuso' && g[1].stato === 'in_corso'; });
+  caso('CSV: giorno scritto due volte, vale l\'ultimo; ordine cronologico comunque', () => { const c = D.leggiCsv('data,stato,kcal\n2026-11-22,chiuso,1\n2026-11-20,chiuso,2\n2026-11-22,chiuso,3\n'); return c.giorni.map(g => g.data + ':' + g.kcal).join() === '2026-11-20:2,2026-11-22:3' && c.avvisi.length === 1; });
+  caso('CSV: i pasti che non sommano al totale sono segnalati', () => { const c = D.leggiCsv('data,stato,kcal,colazione_kcal,pranzo_kcal,spuntini_kcal,cena_kcal\n2026-11-20,chiuso,1000,100,200,0,300\n'); return c.avvisi.length === 1 && /sommano 600/.test(c.avvisi[0]); });
+
+  caso('valori attesi: deficit del 30/11 = 784 e del 20/11 = 715 kcal', () => { const m = M(); return [G(m, '2026-11-30').deficit === 784 && G(m, '2026-11-20').deficit === 715, [G(m, '2026-11-30').deficit, G(m, '2026-11-20').deficit]]; });
+  caso('valori attesi: media kcal 23–29/11 = 1519,4 su 7 giornate chiuse', () => { const r = D.mediaPeriodo(M(), 'kcal', '2026-11-23', '2026-11-29'); return [r.giorni === 7 && Math.round(r.valore * 10) / 10 === 1519.4, r]; });
+  caso('valori attesi: il 1/12 è in corso ed è escluso dalle medie', () => {
+    const m = M(), g = G(m, '2026-12-01'), o = D.indicatori(m);
+    const senza = D.mediaPeriodo(m, 'kcal', '2026-11-20', '2026-12-01');
+    return [g.stato === 'in_corso' && g.deficit === null && o.chiusi === 11 && o.giorni === 12 && senza.giorni === 11 && o.inCorso.data === '2026-12-01' && o.sottoSoglia === 11, [o.chiusi, senza]];
+  });
+  caso('valori attesi: pesoDigiuno 30/11 = 104.7; peso 1/12 = 104.8 dopo colazione', () => { const m = M(); return [G(m, '2026-11-30').pesoDigiuno === 104.7 && G(m, '2026-12-01').peso === 104.8 && G(m, '2026-12-01').pesoCondizioni === 'dopo_colazione', 0]; });
+  caso('valori attesi: spuntini 26/11 = 0 (giornata chiusa), 1/12 = null (in corso)', () => { const m = M(); return [G(m, '2026-11-26').pasti.spuntini === 0 && G(m, '2026-12-01').pasti.spuntini === null && G(m, '2026-12-01').pasti.pranzo === null, 0]; });
+  caso('la giornata in corso non entra nel deficit cumulato né nelle medie dei macronutrienti', () => {
+    const m = M(), o = D.indicatori(m), ch = m.giorni.filter(g => g.stato === 'chiuso');
+    const def = ch.reduce((t, g) => t + (g.tdee - g.kcal), 0);
+    return [o.deficitCumulato === def && Math.abs(o.mediaKcal - ch.reduce((t, g) => t + g.kcal, 0) / 11) < 1e-9 && Math.abs(o.mediaP - ch.reduce((t, g) => t + g.proteine, 0) / 11) < 1e-9, [o.deficitCumulato, def]];
+  });
+  caso('il dispendio viene da ogni riga: linea a gradini e valore più recente', () => {
+    const r = M().rif;
+    return [uguale(r.tdeeSerie.map(p => p.data.slice(5) + ':' + p.tdee), ['11-20:2330', '11-23:2314', '11-26:2293', '11-29:2287', '11-30:2294', '12-01:2290']) && r.tdee === 2290 && D.tdeeAl(r, '2026-11-25') === 2314 && D.tdeeAl(r, '2026-11-19') === 2330 && D.tdeeAl(r, '2026-12-05') === 2290, r.tdeeSerie];
+  });
+  caso('il deficit di ogni giornata chiusa usa il dispendio della sua riga', () => { const m = M(); return uguale(m.giorni.filter(g => g.stato === 'chiuso').map(g => g.deficit), [715, 759, 840, 845, 969, 892, 671, 554, 748, 793, 784]); });
+  caso('peso: tendenza dal digiuno stimato; la pesata dichiarata resta riconoscibile', () => {
+    const m = M(), mi = d => m.misure.find(x => x.data === d);
+    return [uguale(m.misure.map(x => [x.data.slice(5), x.peso, x.tendenza, x.fonte]), [['11-20', 108, null, 'dichiarato'], ['11-23', 106.8, 106.4, 'misura'], ['11-26', 105.1, 104.6, 'misura'], ['11-29', 104.6, 104.2, 'misura'], ['11-30', 105.2, 104.7, 'misura'], ['12-01', 104.8, 104.3, 'misura']]) && mi('2026-11-20').condizioni === 'non_standard', m.misure];
+  });
+  caso('peso: senza stima vale la pesata se è fatta a digiuno, non se è dopo colazione', () => {
+    const g = D.leggiCsv('data,stato,peso_kg,peso_condizioni,peso_digiuno_stima_kg\n2026-11-20,chiuso,100,digiuno,\n2026-11-21,chiuso,101,dopo_colazione,\n2026-11-22,chiuso,102,non_standard,\n2026-11-23,chiuso,103,dopo_colazione,100.5\n').giorni;
+    return [uguale(g.map(x => x.pesoTendenza), [100, null, null, 100.5]), g.map(x => x.pesoTendenza)];
+  });
+  caso('indicatori del peso: la tendenza conta la strada fatta, ma il misurato c\'è sempre', () => {
+    const o = D.indicatori(M());
+    return [o.peso.valore === 104.8 && o.peso.condizioni === 'dopo_colazione' && o.peso.tendenza === 104.3 && o.pesoTendenza.valore === 104.3 && o.pesoIniziale.peso === 108 &&
+      o.variazione === -3.7 && o.daPerdere === 19.3 && Math.abs(o.bmi - 104.3 / 1.8 / 1.8) < 1e-9 && Math.abs(o.progresso - 3.7 / 23) < 1e-9, o];
+  });
+  caso('riferimento.md: i valori fissi dalle due righe stabili', () => {
+    const r = M().rif;
+    return [uguale([r.data, r.peso, r.pesoObiettivo, r.ritmo, r.target, r.minimo, r.proteine, r.fibra, r.statura], ['2026-11-20', 108, 85, 0.5, 1800, 1500, [100, 120], [25, 30], 1.8]), r];
+  });
+  caso('riferimento.md: la soglia del singolo giorno resta quella della colonna', () => { const t = CSV_TXT.replace('2026-11-24,chiuso,1345,1800', '2026-11-24,chiuso,1345,1700'); const m = D.leggiCartella(Object.assign({}, CARTELLA, { 'giornaliero.csv': t }), '2026-12-01'); return G(m, '2026-11-24').soglia === 1700 && G(m, '2026-11-25').soglia === 1800 && m.rif.target === 1800; });
+  caso('riferimento.md: se la soglia non c\'è vale quella dell\'ultimo giorno, con avviso', () => { const m = D.leggiCartella({ 'giornaliero.csv': CSV_TXT, 'riferimento.md': '# R\nniente\n' }, '2026-12-01'); return m.rif.target === 1800 && m.rif.peso === null && m.avvisi.length === 3; });
+  caso('senza riferimento.md il diario si legge lo stesso', () => { const m = D.leggiCartella({ 'giornaliero.csv': CSV_TXT }, '2026-12-01'); return m.giorni.length === 12 && m.rif.target === 1800 && m.avvisi.some(a => /Manca riferimento\.md/.test(a)) && D.indicatori(m).chiusi === 11; });
+  caso('la riga con virgola e apici doppi nella nota arriva intatta, e il resto non cambia', () => {
+    const m = D.leggiCartella(Object.assign({}, CARTELLA, { 'giornaliero.csv': CSV[0] + '\n' + NOTA_DIFFICILE + '\n' + CSV.slice(1).join('\n') + '\n' }), '2026-12-01');
+    const n = G(m, '2026-11-19');
+    return [n.note === 'Cena da Mario, "pizza" e birra, poi: "basta!"\nsecondo rigo della nota' && n.kcal === 1700 && G(m, '2026-11-20').note === 'Peso dichiarato, condizioni non standardizzate' && G(m, '2026-11-30').deficit === 784 &&
+      m.giorni.length === 13 && D.mediaPeriodo(m, 'kcal', '2026-11-23', '2026-11-29').valore.toFixed(1) === '1519.4', n.note];
+  });
+  caso('la nota vuota è null; le note con virgole del file originale restano intere', () => { const m = M(); return G(m, '2026-11-22').note === null && G(m, '2026-11-24').note === 'Passi parziali alle 19:55'; });
+  caso('CSV con BOM e fine riga CRLF', () => { const m = D.leggiCartella({ 'giornaliero.csv': '﻿' + CSV.join('\r\n') + '\r\n' }, '2026-12-01'); return m.giorni.length === 12 && G(m, '2026-11-20').note === 'Peso dichiarato, condizioni non standardizzate' && G(m, '2026-11-30').deficit === 784; });
+  caso('consultazione: i file dei giorni dal più recente, i documenti, i nomi non ancora letti', () => {
+    const m = D.leggiCartella(Object.assign({}, CARTELLA, { 'giorni/xx.md': 'no' }), '2026-12-01', ['giorni/2026-11-28.md', 'settimane-2025.md']);
+    return [uguale(m.dettagli.map(x => x.data), ['2026-11-30', '2026-11-29', '2026-11-28']) && uguale(m.documenti.map(x => x.percorso), ['riferimento.md', 'settimane-2026.md', 'settimane-2025.md', 'prodotti.md']) &&
+      m.documenti[0].titolo === 'Riferimento' && m.documenti[2].md === null && m.documenti[1].titolo === 'Settimane 2026', m.documenti.map(x => x.percorso)];
+  });
+  caso('ripiego: senza giornaliero.csv vale il vecchio diario-alimentare.md', () => {
+    const m = D.leggiCartella({ 'diario-alimentare.md': TESTA + GIORNO, 'riferimento.md': RIFERIMENTO }, '2026-03-05');
+    return m.origine === 'md' && m.giorni.length === 1 && m.giorni[0].kcal === 1310 && Array.isArray(m.giorni[0].pasti) && m.documenti.length === 0;
+  });
+  caso('con il CSV, il vecchio file non si guarda nemmeno', () => D.leggiCartella(Object.assign({}, CARTELLA, { 'diario-alimentare.md': TESTA + GIORNO }), '2026-12-01').origine === 'csv');
+  caso('cartella senza diario: errore chiaro', () => { try { D.leggiCartella({ 'prodotti.md': '# P' }); return false; } catch (e) { return /giornaliero\.csv/.test(e.message); } });
 
   let ok = 0;
   const righe = [];

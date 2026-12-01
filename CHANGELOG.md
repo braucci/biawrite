@@ -1,5 +1,44 @@
 # Registro delle modifiche
 
+## 1.10.0 — 1° dicembre 2026
+
+Il diario alimentare cambia formato: al posto del file unico `diario-alimentare.md`, una cartella
+`diario_alimentare` con più file. Il lettore e il cockpit sono stati adeguati.
+
+- **Fonte dei numeri: `giornaliero.csv`.** Una riga per giorno, colonne lette per nome (quelle sconosciute si
+  ignorano), RFC 4180 (note con virgole e apici raddoppiati), BOM e CRLF tollerati, nessuna dipendenza.
+  Un campo vuoto è un dato assente, non zero; in un giorno chiuso il pasto non consumato vale 0, in quello in
+  corso un pasto non ancora registrato è vuoto. Valori non numerici, date ripetute e pasti che non sommano alle
+  kcal del giorno sono avvisi, non errori.
+- **Il giorno** (`BiaDiario.leggiCartella`): data, stato (`chiuso`/`in_corso`), kcal, soglia, TDEE, macronutrienti,
+  fibra, i quattro pasti, peso con le condizioni, peso a digiuno stimato, vita, collo, passi, note, deficit.
+- **Deficit** = TDEE − kcal, solo sui giorni chiusi, con il TDEE della riga del giorno.
+- **Giornata in corso a parte.** Nell'«In sintesi» compare come progressivo (kcal finora, quanto resta sulla soglia,
+  pasti registrati) e non entra in medie, conteggi sopra/sotto soglia, deficit accumulato e media mobile. Nel
+  grafico è una barra attenuata; nel calendario ha il segno ○.
+- **Peso.** La tendenza usa `peso_digiuno_stima_kg` e, in mancanza, `peso_kg` misurato a digiuno; l'ultima misura
+  si mostra sempre con le sue condizioni (a digiuno, dopo colazione). Il peso dichiarato (`non_standard`, come
+  il 108 kg del 20/11) resta riconoscibile: rombo tratteggiato. Grafico con tre segni e fasce di tocco per ogni misura.
+- **Valori fissi** (peso di partenza e obiettivo, ritmo, soglia, proteine, fibra) da `riferimento.md`; la statura,
+  se non è scritta, dai due BMI.
+- **Consultazione.** Il giorno mostra il suo `giorni/AAAA-MM-GG.md` sotto i numeri; una sezione «Documenti» apre
+  `riferimento.md`, `settimane-AAAA.md` e `prodotti.md`; l'elenco dei giorni con dettaglio comprende anche quelli
+  prima della prima riga del CSV.
+- **Ripiego.** Se manca `giornaliero.csv` e c'è il vecchio `diario-alimentare.md`, si legge come prima (e il cockpit lo
+  dice). Il lettore del Markdown non è stato tolto.
+- **Cartella.** Chrome ed Edge sul computer: `showDirectoryPicker` in sola lettura, cartella ricordata, si rileggono
+  solo i file cambiati. Altrove: campo di scelta della cartella; su iPhone e iPad si possono scegliere i file
+  (bastano `giornaliero.csv` e `riferimento.md`).
+- **GitHub.** Il diario sale in `diario/` con la stessa struttura, **un file alla volta**: in un solo commit viaggiano
+  i file diversi da quelli del repository. I file di `giorni/` si scaricano quando si apre il giorno. Non si
+  cancella mai nulla nel repository; un file cambiato da fuori arriva nell'app.
+- Collaudo: 80 prove del lettore (`tests/test-diario.js`), nuovo `prova14` (54 verifiche) e `prova8` riscritta sul
+  flusso della cartella (65).
+
+**Da fare** (fuori da BiaWrite): l'app per Mac (`biawrite-mac`: `core.Diario`, `consegnaDiario`, `ponte.js`) consegna
+ancora il solo vecchio file, quindi lì il cockpit mostra i dati fermi al 30/11 dal ripiego; BiaPrint (`diario.py`) legge
+ancora il file unico.
+
 ## 1.9.3 — 30 novembre 2026
 
 Correzione: incollando in WordPress ogni riga diventava un blocco a sé, con uno stacco ampio.

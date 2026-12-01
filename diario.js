@@ -1,7 +1,10 @@
 /* BiaWrite — diario.js
- * Lettore del diario alimentare: dal file Markdown (`diario-alimentare.md`) ricava un modello
- * ordinato — dati di riferimento, giorni, pasti, macronutrienti, misure — e gli indicatori
- * che servono al cockpit. Non scrive mai il file e non tocca l'interfaccia: si collauda da solo.
+ * Lettore del diario alimentare. Dal 1.10 il diario è una cartella: `giornaliero.csv` (una riga per giorno)
+ * è la fonte di tutti i numeri, `riferimento.md` dà i valori fissi (peso di partenza, obiettivo, soglia),
+ * `giorni/AAAA-MM-GG.md`, `settimane-AAAA.md` e `prodotti.md` si consultano. Se il CSV manca, vale il vecchio
+ * file unico `diario-alimentare.md`, letto cercandone la struttura. Il risultato è un modello ordinato —
+ * dati di riferimento, giorni, pasti, macronutrienti, misure — con gli indicatori che servono al cockpit.
+ * Non scrive mai nulla e non tocca l'interfaccia: si collauda da solo.
  *
  * Il file è scritto a mano (o da un assistente) e può cambiare un poco nel tempo: il lettore
  * cerca perciò la struttura, non la forma esatta. Un giorno è un titolo che comincia con una
@@ -156,7 +159,7 @@
     const g = { data: d.iso, titolo: pulito(t.slice(d.fine).replace(/^\s*\([^)]*\)/, '').replace(/^[\s—–:-]+/, '')), stato: null,
       kcal: null, soglia: null, macro: {}, pasti: [], note: '', passi: null, acqua: null, peso: null, vita: null, collo: null };
     const etichetta = d.iso.slice(8) + '/' + d.iso.slice(5, 7);
-    g.stato = /in\s+corso|aperta|parziale|progressivo/i.test(t) ? 'corso' : /chius|finale|conclus/i.test(t) ? 'chiusa' : (oggi && d.iso >= oggi ? 'corso' : 'chiusa');
+    g.stato = /in\s+corso|aperta|parziale|progressivo/i.test(t) ? 'in_corso' : /chius|finale|conclus/i.test(t) ? 'chiuso' : (oggi && d.iso >= oggi ? 'in_corso' : 'chiuso');
     let m = t.match(new RegExp('(?:≈|~)?\\s*' + N + '\\s*kcal', 'i'));
     if (m) g.kcal = num(m[1]);
     m = t.match(new RegExp('(?:soglia|target|obiettivo)\\s*(?:≈|:)?\\s*' + N, 'i'));
@@ -366,7 +369,7 @@
     const giorni = [...per.values()].sort((a, b) => (a.data < b.data ? -1 : 1));
     for (const g of giorni) {
       g.tdee = tdeeAl(rif, g.data);
-      g.deficit = g.stato === 'chiusa' && g.tdee && g.kcal != null ? g.tdee - g.kcal : null;
+      g.deficit = g.stato === 'chiuso' && g.tdee && g.kcal != null ? g.tdee - g.kcal : null;
     }
     return { titolo: pulito(titolo), rif, sezioni, giorni, misure: misure(bl, giorni, rif, oggi, avvisi), avvisi };
   }
@@ -385,7 +388,7 @@
 
   /** indicatori(modello) → le grandezze riassuntive del cockpit (solo sui giorni chiusi). */
   function indicatori(m) {
-    const r = m.rif, ch = m.giorni.filter(g => g.stato === 'chiusa' && g.kcal != null);
+    const r = m.rif, ch = m.giorni.filter(g => g.stato === 'chiuso' && g.kcal != null);
     const con = k => ch.filter(g => g.macro[k] != null).map(g => g.macro[k]);
     const o = { giorni: m.giorni.length, chiusi: ch.length, primo: m.giorni.length ? m.giorni[0].data : null, ultimo: m.giorni.length ? m.giorni[m.giorni.length - 1].data : null };
     o.mediaKcal = media(ch.map(g => g.kcal));
@@ -405,19 +408,23 @@
       return t ? [p / t, c / t, gr / t] : null;
     }).filter(Boolean);
     o.quote = quote.length ? [0, 1, 2].map(i => media(quote.map(q => q[i]))) : null;
-    // peso
+    // peso: sempre anche il valore misurato; per la tendenza vale il peso a digiuno (stimato, o misurato a digiuno) quando c'è
     const pesi = m.misure.filter(x => x.peso != null);
     const ultimo = pesi[pesi.length - 1] || null;
+    const tend = m.misure.filter(x => x.tendenza != null);
+    const ultT = tend[tend.length - 1] || null;
     const inizio = r.peso != null ? { data: r.data, peso: r.peso } : pesi[0] || null;
-    o.peso = ultimo ? { valore: ultimo.peso, data: ultimo.data, fonte: ultimo.fonte } : null;
+    o.peso = ultimo ? { valore: ultimo.peso, data: ultimo.data, fonte: ultimo.fonte, condizioni: ultimo.condizioni || null, tendenza: ultimo.tendenza != null ? ultimo.tendenza : null } : null;
+    o.pesoTendenza = ultT ? { valore: ultT.tendenza, data: ultT.data } : null;
     o.pesoIniziale = inizio;
-    if (ultimo && inizio) o.variazione = Math.round((ultimo.peso - inizio.peso) * 10) / 10;
-    if (ultimo && r.statura) o.bmi = ultimo.peso / (r.statura * r.statura);
+    const base = o.pesoTendenza ? { peso: o.pesoTendenza.valore, data: o.pesoTendenza.data } : ultimo ? { peso: ultimo.peso, data: ultimo.data } : null;   // il peso su cui si conta la strada fatta
+    if (base && inizio) o.variazione = Math.round((base.peso - inizio.peso) * 10) / 10;
+    if (base && r.statura) o.bmi = base.peso / (r.statura * r.statura);
     if (r.pesoObiettivo && r.statura) o.bmiObiettivo = r.pesoObiettivo / (r.statura * r.statura);
-    if (ultimo && r.pesoObiettivo != null) {
-      o.daPerdere = Math.max(0, Math.round((ultimo.peso - r.pesoObiettivo) * 10) / 10);
-      if (inizio && inizio.peso > r.pesoObiettivo) o.progresso = Math.min(1, Math.max(0, (inizio.peso - ultimo.peso) / (inizio.peso - r.pesoObiettivo)));
-      if (r.ritmo) { o.settimanePiano = o.daPerdere / r.ritmo; o.arrivoPiano = piu(ultimo.data, Math.round(o.settimanePiano * 7)); }
+    if (base && r.pesoObiettivo != null) {
+      o.daPerdere = Math.max(0, Math.round((base.peso - r.pesoObiettivo) * 10) / 10);
+      if (inizio && inizio.peso > r.pesoObiettivo) o.progresso = Math.min(1, Math.max(0, (inizio.peso - base.peso) / (inizio.peso - r.pesoObiettivo)));
+      if (r.ritmo) { o.settimanePiano = o.daPerdere / r.ritmo; o.arrivoPiano = piu(base.data, Math.round(o.settimanePiano * 7)); }
       if (o.mediaDeficit > 0) { o.settimaneDeficit = o.daPerdere * KCAL_PER_KG / (o.mediaDeficit * 7); o.ritmoDeficit = o.mediaDeficit * 7 / KCAL_PER_KG; }
     }
     const vite = m.misure.filter(x => x.vita != null);
@@ -426,8 +433,203 @@
     if (colli.length) o.collo = { valore: colli[colli.length - 1].collo, data: colli[colli.length - 1].data };
     const passi = m.giorni.filter(g => g.passi != null).map(g => g.passi);
     o.mediaPassi = media(passi);
+    // la giornata in corso sta a parte: è un progressivo, non entra in medie, conteggi e deficit
+    const inCorso = m.giorni.filter(g => g.stato === 'in_corso');
+    o.inCorso = inCorso.length ? inCorso[inCorso.length - 1] : null;
     return o;
   }
 
-  root.BiaDiario = { leggi, indicatori, tdeeAl, num, data, KCAL_PER_KG, MESI };
+  /** mediaPeriodo(modello, campo, da, a) → la media di un campo (es. 'kcal') sulle giornate chiuse fra due date
+   *  (estremi compresi), con il numero di giornate che hanno contribuito. */
+  function mediaPeriodo(m, campo, da, a) {
+    const v = m.giorni.filter(g => g.stato === 'chiuso' && g[campo] != null && (!da || g.data >= da) && (!a || g.data <= a)).map(g => g[campo]);
+    return { valore: media(v), giorni: v.length };
+  }
+
+  /* ======================================================================== il diario a più file (1.10)
+   * giornaliero.csv è la fonte di tutti i numeri; riferimento.md dà i valori fissi; i file giorni/AAAA-MM-GG.md,
+   * settimane-AAAA.md e prodotti.md si consultano soltanto. */
+
+  /** csv(testo) → { righe: [[campo…]…], avvisi } — RFC 4180: campi fra apici, con virgole, a capo e apici
+   *  doppiati dentro; tollera il BOM e i fine riga CRLF o CR; le righe vuote si saltano. */
+  function csv(testo) {
+    const t = String(testo == null ? '' : testo).replace(/^﻿/, '');
+    const righe = [], avvisi = [];
+    let campo = '', riga = [], apici = false, tra = false;       // tra: il campo è cominciato con un apice
+    const campoFinito = () => { riga.push(campo); campo = ''; tra = false; };
+    const rigaFinita = () => {
+      if (!riga.length && campo === '' && !tra) return;          // riga vuota
+      campoFinito(); righe.push(riga); riga = [];
+    };
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (apici) {
+        if (c === '"') { if (t[i + 1] === '"') { campo += '"'; i++; } else apici = false; }
+        else campo += c;
+      } else if (c === '"' && campo === '' && !tra) { apici = true; tra = true; }
+      else if (c === ',') campoFinito();
+      else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; rigaFinita(); }
+      else campo += c;
+    }
+    if (apici) avvisi.push('Un campo fra apici non è chiuso: il file finisce lì.');
+    rigaFinita();
+    return { righe, avvisi };
+  }
+
+  const RE_DECIMALE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+  const CONDIZIONI = ['digiuno', 'dopo_colazione', 'non_standard'];
+  const PASTI = [['colazione', 'colazione_kcal'], ['pranzo', 'pranzo_kcal'], ['spuntini', 'spuntini_kcal'], ['cena', 'cena_kcal']];
+  const eti = d => d.slice(8) + '/' + d.slice(5, 7);
+
+  /** leggiCsv(testo, oggi) → { giorni, avvisi, colonne }. Le colonne si cercano per nome (le sconosciute si
+   *  ignorano, quelle assenti valgono «dato assente»); campo vuoto → null; i numeri con parseFloat. */
+  function leggiCsv(testo, oggi) {
+    const { righe, avvisi } = csv(testo);
+    if (!righe.length) return { giorni: [], avvisi: avvisi.concat('giornaliero.csv è vuoto.'), colonne: [] };
+    const colonne = righe[0].map(c => c.trim().toLowerCase());
+    const ix = nome => colonne.indexOf(nome);
+    if (ix('data') < 0) throw new Error('In giornaliero.csv manca la colonna «data»: la prima riga deve essere l\'intestazione.');
+    const per = new Map();
+    righe.slice(1).forEach((r, k) => {
+      const dove = 'riga ' + (k + 2);
+      const testoDi = nome => { const i = ix(nome); const v = i < 0 || i >= r.length ? '' : r[i].trim(); return v === '' ? null : v; };
+      const d = testoDi('data');
+      if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !valida(+d.slice(0, 4), +d.slice(5, 7), +d.slice(8))) { avvisi.push(dove + ': data non valida (' + (d || 'vuota') + '), riga ignorata.'); return; }
+      const et = eti(d);
+      const numero = nome => {
+        const v = testoDi(nome);
+        if (v == null) return null;
+        if (!RE_DECIMALE.test(v)) { avvisi.push(et + ': «' + nome + '» non è un numero (' + v.slice(0, 20) + '), ignorato.'); return null; }
+        return parseFloat(v);
+      };
+      let stato = (testoDi('stato') || '').toLowerCase();
+      if (stato !== 'chiuso' && stato !== 'in_corso') {
+        if (stato) avvisi.push(et + ': stato «' + stato.slice(0, 20) + '» sconosciuto (valgono «chiuso» e «in_corso»).');
+        stato = oggi && d >= oggi ? 'in_corso' : 'chiuso';
+      }
+      let cond = testoDi('peso_condizioni');
+      if (cond != null) { cond = cond.toLowerCase(); if (!CONDIZIONI.includes(cond)) { avvisi.push(et + ': condizioni della pesata «' + cond.slice(0, 20) + '» sconosciute.'); cond = null; } }
+      const g = {
+        data: d, stato, kcal: numero('kcal'), soglia: numero('soglia_kcal'), tdee: numero('tdee_kcal'),
+        carboidrati: numero('carboidrati_g'), proteine: numero('proteine_g'), grassi: numero('grassi_g'), fibra: numero('fibra_g'),
+        pasti: {}, peso: numero('peso_kg'), pesoCondizioni: cond, pesoDigiuno: numero('peso_digiuno_stima_kg'),
+        vita: numero('vita_cm'), collo: numero('collo_cm'), passi: numero('passi'), note: testoDi('note'),
+      };
+      for (const [nome, col] of PASTI) g.pasti[nome] = numero(col);
+      // la tendenza del peso: la stima a digiuno, altrimenti la pesata se è fatta a digiuno
+      g.pesoTendenza = g.pesoDigiuno != null ? g.pesoDigiuno : g.peso != null && g.pesoCondizioni === 'digiuno' ? g.peso : null;
+      g.deficit = stato === 'chiuso' && g.tdee != null && g.kcal != null ? g.tdee - g.kcal : null;
+      // nomi con cui il cockpit conosce le stesse grandezze
+      g.macro = { c: g.carboidrati, p: g.proteine, g: g.grassi, f: g.fibra };
+      g.acqua = null; g.titolo = '';
+      const noti = PASTI.map(x => g.pasti[x[0]]);
+      if (stato === 'chiuso' && g.kcal != null && noti.every(v => v != null)) {
+        const somma = noti.reduce((t, v) => t + v, 0);
+        if (Math.abs(somma - g.kcal) > 2) avvisi.push(et + ': i pasti sommano ' + Math.round(somma) + ' kcal, il totale del giorno è ' + Math.round(g.kcal) + '.');
+      }
+      if (per.has(d)) avvisi.push(et + ': giorno scritto due volte, vale l\'ultimo.');
+      per.set(d, g);
+    });
+    const giorni = [...per.values()].sort((a, b) => (a.data < b.data ? -1 : 1));
+    return { giorni, avvisi, colonne };
+  }
+
+  /* i valori fissi di riferimento.md: righe stabili del tipo
+   *   «… Peso di partenza 108 kg (20/11/2026, dichiarato; BMI ≈ 33,3). Obiettivo 85 kg (BMI ≈ 26,2), con perdita di ≈ 0,5 kg/settimana.»
+   *   «- Soglia giornaliera 1800 kcal (mai sotto 1500 kcal); proteine 100-120 g/die; fibra 25-30 g/die; …» */
+  function riferimentoMd(md) {
+    const t = String(md || '').replace(/^﻿/, '');
+    const o = { data: null, peso: null, pesoObiettivo: null, ritmo: null, bmiPartenza: null, bmiObiettivo: null, target: null, minimo: null, proteine: null, fibra: null };
+    const bmi = x => { const m = x && x.match(new RegExp('BMI\\s*(?:≈|=|:)?\\s*' + N, 'i')); return m ? num(m[1]) : null; };
+    let m = t.match(new RegExp('peso\\s+di\\s+partenza\\s*:?\\s*(?:≈\\s*)?' + N + '\\s*kg(?:\\s*\\(([^)]*)\\))?', 'i'));
+    let resto = t;
+    if (m) {
+      o.peso = num(m[1]);
+      const d = m[2] && data(m[2]);
+      o.data = d ? d.iso : null;
+      o.bmiPartenza = bmi(m[2]);
+      resto = t.slice(m.index + m[0].length).split('\n')[0];
+    }
+    const ob = resto.match(new RegExp('\\bobiettivo\\s*:?\\s*(?:≈\\s*)?' + N + '\\s*kg(?:\\s*\\(([^)]*)\\))?', 'i')) || t.match(new RegExp('\\bpeso\\s+obiettivo\\s*:?\\s*(?:≈\\s*)?' + N + '\\s*kg(?:\\s*\\(([^)]*)\\))?', 'i'));
+    if (ob) { o.pesoObiettivo = num(ob[1]); o.bmiObiettivo = bmi(ob[2]); }
+    const rt = resto.match(new RegExp('perdita\\s+di\\s*(?:≈\\s*)?' + N + '\\s*kg\\s*\\/\\s*settimana', 'i')) || t.match(new RegExp(N + '\\s*kg\\s*(?:\\/|a\\s+|alla\\s+)settimana', 'i'));
+    if (rt) o.ritmo = num(rt[1]);
+    const so = t.match(new RegExp('soglia\\s+giornaliera\\s*:?\\s*(?:≈\\s*)?' + N + '\\s*kcal([^\\n]*)', 'i'));
+    let riga = t;
+    if (so) {
+      o.target = num(so[1]);
+      riga = so[0];
+      const mn = so[2].match(new RegExp('mai\\s+sotto\\s*(?:≈\\s*)?' + N + '\\s*kcal', 'i'));
+      if (mn) o.minimo = num(mn[1]);
+    }
+    const pr = riga.match(/proteine\s*:?\s*(\d{2,3})\s*[-–]\s*(\d{2,3})\s*g/i) || t.match(/proteine\s*:?\s*(\d{2,3})\s*[-–]\s*(\d{2,3})\s*g/i);
+    if (pr) o.proteine = [+pr[1], +pr[2]];
+    const fi = riga.match(/fibr[ae]\s*:?\s*(\d{2})\s*[-–]\s*(\d{2})\s*g/i) || t.match(/fibr[ae]\s*:?\s*(\d{2})\s*[-–]\s*(\d{2})\s*g/i);
+    if (fi) o.fibra = [+fi[1], +fi[2]];
+    return o;
+  }
+
+  const RE_GIORNO_MD = /^giorni\/(\d{4}-\d{2}-\d{2})\.md$/;
+  const RE_SETTIMANE = /^settimane-(\d{4})\.md$/;
+  const titoloDoc = (md, predefinito) => { const m = String(md || '').match(/^ {0,3}#[ \t]+(.+?)[ \t]*#*[ \t]*$/m); return m ? pulito(m[1]) : predefinito; };
+
+  /**
+   * leggiCartella(file, oggi, nomi) → il modello del diario.
+   *   file: oggetto { 'giornaliero.csv': testo, 'riferimento.md': testo, 'giorni/2026-11-30.md': testo, … }
+   *   nomi: (facoltativo) altri percorsi che esistono ma non sono ancora stati letti (i giorni scaricati su richiesta)
+   * Con giornaliero.csv i numeri vengono da lì; senza, dal vecchio file unico diario-alimentare.md.
+   */
+  function leggiCartella(file, oggi, nomi) {
+    file = file || {};
+    const tutti = new Set(Object.keys(file).concat(nomi || []));
+    const dettagli = [...tutti].map(p => { const m = p.match(RE_GIORNO_MD); return m ? { data: m[1], percorso: p } : null; }).filter(Boolean).sort((a, b) => (a.data < b.data ? 1 : -1));
+    if (file['giornaliero.csv'] == null) {
+      if (file['diario-alimentare.md'] == null) throw new Error('Nella cartella non trovo né giornaliero.csv né il vecchio diario-alimentare.md.');
+      const m = leggi(file['diario-alimentare.md'], oggi);
+      m.origine = 'md'; m.documenti = []; m.dettagli = dettagli;
+      return m;
+    }
+    const c = leggiCsv(file['giornaliero.csv'], oggi);
+    const avvisi = c.avvisi.slice();
+    const giorni = c.giorni;
+    const ultimaRiga = (campo) => { for (let i = giorni.length - 1; i >= 0; i--) if (giorni[i][campo] != null) return giorni[i][campo]; return null; };
+    // il dispendio a gradini: un punto a ogni cambiamento di valore, letto riga per riga dal CSV
+    const serie = [];
+    for (const g of giorni) if (g.tdee != null && (!serie.length || serie[serie.length - 1].tdee !== g.tdee)) serie.push({ data: g.data, tdee: g.tdee, bmr: null });
+    const md = file['riferimento.md'];
+    const fisso = riferimentoMd(md);
+    const vecchio = md ? riferimento([], md) : {};
+    if (md == null) avvisi.push('Manca riferimento.md: peso di partenza, obiettivo e proteine non sono noti.');
+    else {
+      if (fisso.peso == null) avvisi.push('In riferimento.md non trovo «Peso di partenza … kg».');
+      if (fisso.pesoObiettivo == null) avvisi.push('In riferimento.md non trovo «Obiettivo … kg».');
+      if (fisso.target == null) avvisi.push('In riferimento.md non trovo «Soglia giornaliera … kcal»: vale la soglia dell\'ultimo giorno.');
+    }
+    // la statura, se non è scritta, si ricava dai due BMI dichiarati (peso / BMI = statura al quadrato)
+    let statura = vecchio.statura || null;
+    if (!statura) {
+      const st = [[fisso.peso, fisso.bmiPartenza], [fisso.pesoObiettivo, fisso.bmiObiettivo]].filter(x => x[0] && x[1]).map(x => Math.sqrt(x[0] / x[1]));
+      if (st.length) statura = Math.round(st.reduce((a, b) => a + b, 0) / st.length * 100) / 100;
+    }
+    const rif = {
+      data: fisso.data, sesso: null, eta: null, statura, peso: fisso.peso, pesoObiettivo: fisso.pesoObiettivo, ritmo: fisso.ritmo,
+      bmr: null, tdee: serie.length ? serie[serie.length - 1].tdee : null, target: fisso.target != null ? fisso.target : ultimaRiga('soglia'), minimo: fisso.minimo,
+      proteine: fisso.proteine, fibra: fisso.fibra, idratazione: vecchio.idratazione || null,
+      tdeeIniziale: serie.length ? serie[0].tdee : null, bmrIniziale: null, tdeeSerie: serie,
+    };
+    for (const g of giorni) g.soglia = g.soglia != null ? g.soglia : rif.target;
+    const misure = [];
+    for (const g of giorni) {
+      if (g.peso == null && g.pesoDigiuno == null && g.vita == null && g.collo == null) continue;
+      misure.push({ data: g.data, peso: g.peso, vita: g.vita, collo: g.collo, fonte: g.pesoCondizioni === 'non_standard' ? 'dichiarato' : 'misura', condizioni: g.pesoCondizioni, stimaDigiuno: g.pesoDigiuno, tendenza: g.pesoTendenza });
+    }
+    // i documenti da consultare: riferimento, riepiloghi settimanali (dal più recente), prodotti
+    const documenti = [];
+    if (md != null) documenti.push({ percorso: 'riferimento.md', titolo: titoloDoc(md, 'Riferimento'), md });
+    [...tutti].filter(p => RE_SETTIMANE.test(p)).sort().reverse().forEach(p => documenti.push({ percorso: p, titolo: titoloDoc(file[p], 'Settimane ' + p.match(RE_SETTIMANE)[1]), md: file[p] != null ? file[p] : null }));
+    if (tutti.has('prodotti.md')) documenti.push({ percorso: 'prodotti.md', titolo: titoloDoc(file['prodotti.md'], 'Prodotti'), md: file['prodotti.md'] != null ? file['prodotti.md'] : null });
+    return { titolo: 'Diario alimentare', origine: 'csv', rif, sezioni: [], giorni, misure, avvisi, documenti, dettagli };
+  }
+
+  root.BiaDiario = { leggi, leggiCartella, leggiCsv, csv, riferimentoMd, indicatori, mediaPeriodo, tdeeAl, num, data, KCAL_PER_KG, MESI };
 })(typeof window !== 'undefined' ? window : globalThis);

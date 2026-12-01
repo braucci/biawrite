@@ -21,6 +21,9 @@ const SEME = [
 ];
 for (let i = 1; i <= 30; i++)
   SEME.push(['Appunto ' + d2(i) + '.md', 'Settembre, appunto numero ' + i + '.\n', { colore: ['giallo', 'rosa', 'azzurro', 'verde'][i % 4], creata: '2026-09-' + d2(i) + 'T08:00:00', mod: '2026-09-' + d2(i) + 'T08:00:00' }]);
+// Le cartelle sono i mesi delle note del seme più quello di oggi (le note nuove nascono oggi): il numero non dipende dal giorno del collaudo.
+const MESE_OGGI = (() => { const d = new Date(); return d.getFullYear() + '-' + d2(d.getMonth() + 1); })();
+const N_CARTELLE = new Set(SEME.map(x => x[2].creata.slice(0, 7)).concat(MESE_OGGI)).size;
 G.daFuori(f => {
   const idx = {};
   for (const [nome, testo, m] of SEME) {
@@ -146,11 +149,11 @@ await finche(async () => (await p.locator('#note .nota').count()) === 2, 2000);
 verifica(await p.locator('#note .nota').count() === 2 && await p.locator('#note .cartella:not(.speciale)').count() === 0, 'la ricerca attraversa tutte le cartelle');
 await p.fill('#cerca', '');
 await finche(async () => (await p.locator('#note .cartella:not(.speciale)').count()) > 0, 2000);
-verifica(await p.locator('#note .cartella:not(.speciale)').count() === 5, 'cancellata la ricerca, tornano le cartelle');
+verifica(await p.locator('#note .cartella:not(.speciale)').count() === N_CARTELLE, 'cancellata la ricerca, tornano le cartelle');
 await impostazioni(() => p.selectOption('#ordine', 'tutte'));
 verifica(await p.locator('#note .cartella:not(.speciale)').count() === 0 && await p.locator('#note .nota').count() === 39, 'chi preferisce, può tornare alla bacheca con tutte le note insieme');
 await impostazioni(() => p.selectOption('#ordine', 'mesi'));
-verifica(await p.locator('#note .cartella:not(.speciale)').count() === 5, 'e rimettere le cartelle');
+verifica(await p.locator('#note .cartella:not(.speciale)').count() === N_CARTELLE, 'e rimettere le cartelle');
 
 console.log('E. Notte e giorno');
 const aspetto = () => p.evaluate(() => {

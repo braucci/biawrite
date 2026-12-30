@@ -31,6 +31,8 @@ Si pubblica su GitHub Pages e parla soltanto con GitHub.
 - **Diario alimentare** (modulo facoltativo): un pulsante della plancia che si apre su un
   cockpit — calorie nel tempo, peso, indicatori, calendario e dettaglio di ogni giorno — ricavato dal
   cartella del diario (`giornaliero.csv`, `riferimento.md`, i file dei giorni…), che non viene mai modificata.
+- **Link**: un solo posto per le pagine trovate navigando, in tre cassetti (da guardare, da studiare, conservati), con tag,
+  appunti e ricerca. Si salvano dal menu Condividi con un Comando Rapido, oppure incollando l'indirizzo.
 - **Blocco del dispositivo** con PIN e, dove il browser lo consente, impronta o volto. Con il blocco
   la chiave di GitHub è conservata cifrata.
 - **Installabile** sulla schermata Home di telefono e tablet; si apre anche senza rete.
@@ -40,7 +42,7 @@ Si pubblica su GitHub Pages e parla soltanto con GitHub.
 | Repository | Visibilità | Contiene |
 |---|---|---|
 | `braucci/biawrite` | pubblico | il programma: questa cartella. Nessuna nota, nessuna chiave |
-| `braucci/biawrite-note` | **privato** | l'archivio: le note, nella cartella `note/` |
+| `braucci/biawrite-note` | **privato** | l'archivio: le note, nella cartella `note/`; i link, in `link/`; la copia del diario, in `diario/` |
 
 Il programma è come un client di posta: chiunque può aprirlo, ma vede soltanto l'archivio di cui ha
 la chiave. Chi apre BiaWrite senza una chiave valida per il tuo repository privato non vede nulla;
@@ -237,6 +239,30 @@ repository privato delle note. Come le note, la copia locale non è cifrata.
 
 Se i conti del file non tornano (le righe di un pasto non danno il totale scritto), BiaWrite lo
 segnala in alto, senza fermarsi. Il pulsante si può togliere da *Impostazioni → Aspetto*.
+
+## I link
+
+Sulla plancia c'è il pulsante **Link**, che dice quanti ne aspettano. Ogni link sta in un cassetto:
+
+| Cassetto | A che serve |
+|---|---|
+| **Da guardare** | la coda: dopo averlo aperto, la scheda chiede se conservarlo, studiarlo o eliminarlo |
+| **Da studiare** | ciò su cui tornare con calma, con i propri appunti |
+| **Conservati** | l'archivio da consultare |
+
+I **tag** dicono di che cosa parla: BiaWrite propone quelli già usati, e un tocco li aggiunge. La ricerca guarda in tutti i
+cassetti. Una pagina già salvata viene riconosciuta, anche se l'indirizzo è scritto in un altro modo.
+
+### Salvare dal menu Condividi
+
+Su iPhone e iPad una pagina web non può comparire nel menu Condividi: ci pensa un **Comando Rapido**, che scrive il link nel
+repository privato senza aprire BiaWrite. Si prepara una volta, e iCloud lo porta sugli altri dispositivi. La guida, con i pezzi
+da copiare già compilati, è in fondo alla schermata: **Salvare dal menu Condividi**.
+
+Il comando ha bisogno di una **chiave sua**, limitata al repository delle note: così la si può revocare senza toccare gli altri
+dispositivi. Quella chiave può però leggere e modificare anche le note: il comando non va condiviso con nessuno.
+
+BiaWrite non contatta mai i siti segnati: conserva titolo, indirizzo, tag e appunti, non una copia della pagina.
 
 ## Aspetto, plancia e meteo
 

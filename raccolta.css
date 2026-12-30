@@ -1,0 +1,123 @@
+/* BiaWrite — raccolta.css
+   La schermata «Link»: uno schedario con tre linguette. La linguetta aperta è dello stesso foglio dell'elenco,
+   le altre stanno dietro; il colore (dai foglietti della bacheca) dice in quale cassetto si è, la scritta lo ripete.
+   © B. Raucci — licenza MIT */
+
+#link { display: none; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 10px max(12px, env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+[data-vista="link"] #link { display: block; }
+[data-vista="link"] :is(#marchio, #cerca, #importa, #impostazioni, #copia, #altro, #bacheca, #editor, #nuova) { display: none; }
+[data-vista="link"] #indietro { display: grid; }
+[data-vista="link"] #luogo { display: block; }
+[data-vista="link"] #stato { margin-left: auto; }
+:is(#link, .rl-modulo) [data-per="guardare"] { --k: var(--azzurro); }
+:is(#link, .rl-modulo) [data-per="studiare"] { --k: var(--arancio); }
+:is(#link, .rl-modulo) [data-per="conservare"] { --k: var(--verde); }
+
+.rl { max-width: 760px; margin: 0 auto; }
+[data-vista="link"] .rl { animation: sale .32s var(--morbido); }
+.rl-nuovo { display: flex; gap: 8px; padding: 2px 0 18px; }
+.rl-nuovo .campo { flex: 1; min-width: 0; font-size: 16px; border-radius: 22px; padding: 0 18px; }        /* 16px: sotto, iOS ingrandisce la pagina */
+.rl-nuovo .tasto { height: 44px; border-radius: 22px; padding: 0 18px; }
+
+/* ---- le linguette */
+.rl-cassetti { display: flex; align-items: flex-end; gap: 4px; padding: 0 12px; }
+.rl-cassetti button { flex: 1 1 0; min-width: 0; height: 46px; padding: 0 10px; border-radius: 9px 9px 0 0; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  background: color-mix(in srgb, var(--k) 42%, var(--tavolo)); box-shadow: inset 0 -7px 8px -7px rgba(var(--ombra), .32); transition: height .2s var(--morbido); }
+.notte .rl-cassetti button { background: color-mix(in srgb, var(--k) 20%, var(--tavolo)); }
+.rl-cassetti button[aria-selected="true"] { height: 53px; background: var(--foglio); box-shadow: inset 0 5px 0 var(--k); }
+.rl-cassetti b { font-weight: 650; font-size: .9rem; line-height: 1.12; }
+.rl-cassetti small { font-size: .84rem; font-variant-numeric: tabular-nums; color: var(--tenue); }
+.rl-cassetti button:not([aria-selected="true"]) small { color: inherit; opacity: .8; }
+
+/* ---- il foglio */
+.rl-foglio { background: var(--foglio); border-radius: 10px; padding: 14px 0 6px; box-shadow: 0 14px 30px -20px rgba(var(--ombra), .7); }
+.rl-filtri { padding: 0 16px 10px; display: grid; gap: 10px; border-bottom: 1px solid var(--filo); }
+.rl-filtri .campo { height: 40px; font-size: 16px; }
+.rl-tag, .rl-suoi, .rl-proposte { display: flex; flex-wrap: wrap; gap: 6px; }
+.rl-tag:empty, .rl-proposte:empty { display: none; }
+.rl-t, .rl-piu { height: 30px; padding: 0 11px; border-radius: 15px; font-size: .84rem; line-height: 1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-t { background: rgba(var(--ombra), .07); }
+.notte .rl-t { background: rgba(255, 255, 255, .09); }
+.rl-t small { color: var(--tenue); font-size: .92em; font-variant-numeric: tabular-nums; }
+.rl-t:hover, .rl-piu:hover { background: color-mix(in srgb, var(--blu) 16%, transparent); }
+.rl-t[aria-pressed="true"] { background: var(--blu); color: var(--blu-su); }
+.rl-t[aria-pressed="true"] small { color: inherit; }
+.rl-t.senza { background: none; box-shadow: inset 0 0 0 1px var(--filo); }
+.rl-piu { color: var(--blu); border: 1px dashed color-mix(in srgb, var(--blu) 55%, transparent); }
+.rl-piu::before { content: "+ "; }
+
+.rl-elenco h2 { margin: 0; padding: 18px 16px 4px; font: italic 600 1.15rem/1.2 var(--scrittura); }
+.rl-voce { position: relative; padding: 13px 52px 13px 16px; display: grid; gap: 8px; }
+.rl-voce + .rl-voce { border-top: 1px solid var(--filo); }
+.rl-apri { display: grid; gap: 3px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.rl-apri b { font: 600 1.13rem/1.3 var(--scrittura); }
+.rl-apri:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.rl-apri small { color: var(--tenue); font-size: .84rem; }
+.rl-apri time { margin-left: .5em; }
+.rl-nota { margin: 0; font: .98rem/1.45 var(--scrittura); color: var(--tenue); white-space: pre-line; overflow-wrap: anywhere; }
+.rl-altro { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--tenue); }
+.rl-altro:hover { background: rgba(var(--ombra), .08); }
+.rl-altro svg { width: 20px; height: 20px; fill: currentColor; }
+.rl-cernita { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-right: -36px; }
+.rl-cernita span { flex-basis: 100%; font-size: .88rem; color: var(--tenue); }
+.rl-cernita button { height: 38px; padding: 0 15px; border-radius: 19px; font-weight: 600; font-size: .88rem; box-shadow: inset 0 0 0 1px var(--filo); }
+.rl-cernita button:hover { background: rgba(var(--ombra), .07); }
+.rl-cernita .rosso { color: var(--rosso); }
+.rl-voce.lampo { animation: lampo 1.6s ease-out; }
+@keyframes lampo { 0%, 40% { background: color-mix(in srgb, var(--k) 40%, transparent); } }
+.rl-ancora { display: flex; margin: 12px auto; }
+.rl-vuoto { padding: 34px 24px 38px; text-align: center; color: var(--tenue); font: 1.06rem/1.5 var(--scrittura); }
+.rl-vuoto p { margin: 0 auto 10px; max-width: 26rem; }
+.rl-vuoto .tasto { margin-top: 8px; color: var(--inchiostro); font-family: var(--comandi); }
+.rl-piede { text-align: center; margin: 18px 0 0; font-size: .92rem; }
+.rl-piede .filo { min-height: 44px; }
+
+.rl-annulla { position: fixed; z-index: 12; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); translate: -50% 0; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 18px; border-radius: 24px;
+  background: var(--inchiostro); color: var(--foglio); font-size: .92rem; box-shadow: 0 8px 22px -6px rgba(var(--ombra), .55); }
+.rl-annulla button { height: 40px; padding: 0 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- la scheda da compilare e la guida */
+.rl-modulo { display: grid; gap: 6px; }
+.rl-modulo > label { font-size: .84rem; font-weight: 600; margin-top: 8px; }
+.rl-modulo .campo { font-size: 16px; }
+.rl-modulo textarea.campo { height: auto; min-height: 78px; padding: 10px 12px; line-height: 1.4; resize: vertical; }
+.rl-per { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.rl-per label { position: relative; cursor: pointer; }
+.rl-per input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.rl-per span { display: grid; place-items: center; min-height: 46px; padding: 4px 6px; border-radius: 8px; text-align: center; font-size: .88rem; font-weight: 600; line-height: 1.15; box-shadow: inset 0 0 0 1px var(--filo); }
+.rl-per input:checked + span { background: var(--k); color: #1B2224; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .45); }
+.rl-per input:focus-visible + span { outline: 2px solid var(--blu); outline-offset: 2px; }
+.rl-proposte { padding-top: 4px; }
+.rl-guida { display: grid; gap: 12px; line-height: 1.5; }
+.rl-guida ol { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; }
+.rl-guida code { font: .86em/1.45 var(--fissa); overflow-wrap: anywhere; }
+.rl-manca { color: var(--rosso); }
+.rl-copia { display: block; width: 100%; margin: 6px 0; padding: 9px 78px 9px 12px; position: relative; text-align: left; border-radius: 8px; background: rgba(var(--ombra), .07); }
+.notte .rl-copia { background: rgba(255, 255, 255, .08); }
+.rl-copia code { white-space: pre-wrap; }
+.rl-copia::after { content: "Copia"; position: absolute; right: 12px; top: 50%; translate: 0 -50%; font-weight: 600; font-size: .84rem; color: var(--blu); }
+
+/* ---- la plancia: con due moduli, i pulsanti stanno uno sopra l'altro accanto alla data */
+.pl-link { display: flex; align-items: center; gap: 11px; cursor: pointer; transition: translate .3s var(--molla), background .15s; }
+.pl-link:hover, .pl-link:focus-visible { translate: 0 -2px; background: color-mix(in srgb, var(--foglio) 90%, transparent); }
+.pl-link:active { translate: 0 0; }
+.pl-link .pl-ic { stroke-width: 2; }
+#plancia[data-moduli="2"] :is(.pl-data) { grid-row: 1 / span 2; }
+#plancia[data-moduli="2"] :is(.pl-diario, .pl-link) { grid-column: 2; }
+@media (max-width: 859px) { #plancia > .pl-link { padding: 10px 12px; } .pl-link { gap: 9px; } .pl-link .pl-testo small { white-space: normal; } }
+@media (min-width: 860px) {
+  #plancia[data-moduli="2"] .pl-meteo { grid-column: 2; grid-row: 1 / span 2; }
+  #plancia[data-moduli="2"] :is(.pl-diario, .pl-link) { grid-column: 3; }
+}
+
+/* ---- stile «terminale» */
+[data-stile="terminale"] :is(.rl-nuovo .campo, .rl-nuovo .tasto, .rl-foglio, .rl-t, .rl-piu, .rl-cernita button, .rl-altro, .rl-annulla, .rl-per span, .rl-copia) { border-radius: 3px; }
+[data-stile="terminale"] .rl-cassetti button { border-radius: 3px 3px 0 0; background: var(--tavolo); box-shadow: inset 0 0 0 1px var(--filo); }
+[data-stile="terminale"] .rl-cassetti button[aria-selected="true"] { background: var(--foglio); box-shadow: inset 0 0 0 1px var(--filo), inset 0 4px 0 var(--blu); }
+[data-stile="terminale"] .rl-foglio { box-shadow: inset 0 0 0 1px var(--filo); }
+[data-stile="terminale"] .rl-apri b { font-size: .96rem; color: var(--blu); }
+[data-stile="terminale"] .rl-nota { font-size: .86rem; }
+[data-stile="terminale"][data-stile] [data-vista="link"] #luogo::before { content: "~/"; }
+[data-stile="terminale"] .rl-suoi .rl-t::before { content: "#"; color: var(--tenue); }
+[data-stile="terminale"] :is(.pl-link:hover, .pl-link:focus-visible) { translate: 0 0; background: color-mix(in srgb, var(--blu) 10%, var(--foglio)); }

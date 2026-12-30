@@ -14,6 +14,8 @@
 | `meteo.js` | **meteo della plancia**: richiesta a Open-Meteo, memoria dell'ultima risposta, icone, ricerca delle località |
 | `diario.js` | **diario alimentare, lettore**: dalla cartella (`giornaliero.csv`, `riferimento.md`; ripiego sul vecchio Markdown) al modello (giorni, pasti, macronutrienti, misure) e agli indicatori. Nessuna interfaccia, nessuna dipendenza |
 | `cruscotto.js`, `diario.css` | **diario alimentare, cockpit**: grafici SVG, calendario, giorno, documenti; copia locale dei file, cartella ricordata e sincronizzazione file per file |
+| `link.js` | **link, motore**: scheda di un link, indirizzi ripuliti, doppioni, fusioni, tag proposti, ricerca. Funzioni pure |
+| `raccolta.js`, `raccolta.css` | **link, schermata**: cassetti, cernita, guida al Comando Rapido; copia locale e preparazione di ciò che va e viene dal repository |
 | `config.js` | nome proposto per il repository delle note e cartella; **nessun segreto** |
 | `sw.js` | service worker: cache dei file dell'app per l'uso senza rete |
 | `manifest.webmanifest`, `icon*` | installazione sulla schermata Home |
@@ -29,13 +31,15 @@ Content-Security-Policy in `index.html` ammette script solo dal sito stesso e co
 
 ```
 biawrite-note/            (privato)
-└── note/
-    ├── .biawrite.json    indice dei metadati
-    ├── Idea per il blog.md
-    ├── Lista della spesa.txt
-    └── allegati/
-        └── 1caf9a3d/     una cartella per nota (dall'identificativo di Bear)
-            └── foto.jpg
+├── note/
+│   ├── .biawrite.json    indice dei metadati
+│   ├── Idea per il blog.md
+│   ├── Lista della spesa.txt
+│   └── allegati/
+│       └── 1caf9a3d/     una cartella per nota (dall'identificativo di Bear)
+│           └── foto.jpg
+├── diario/               copia del diario alimentare (facoltativa)
+└── link/                 un file per link
 ```
 
 Il titolo di una nota è il nome del suo file. Colore, «titolo automatico» (preso dalla prima riga),
@@ -394,8 +398,41 @@ si coprono e il fumetto e la tastiera arrivano a ciascuno.
 **Sicurezza.** Il testo del diario è trattato come dato non fidato: nomi e quantità sono inseriti
 come testo; le note passano dal motore Markdown e poi dal sanificatore di `core.js`.
 
+## Link (1.11)
+
+**File.** Cartella `link/` del repository privato, un file per link (`AAAA-MM-GG-hhmmss-xxxx.md`), così due dispositivi — o il
+Comando Rapido — che salvano insieme non scrivono mai lo stesso file:
+
+```
+---
+titolo: Il titolo della pagina
+url: https://esempio.it/pagina
+per: guardare
+tag: aerodinamica, cfd
+salvato: 2026-12-30T07:10:00.000Z
+---
+
+Un appunto facoltativo.
+```
+
+`L.leggi` è di manica larga: basta che ci sia un indirizzo; destinazione anche come «Da studiare», data mancante presa dal nome del
+file, righe in più ignorate. `L.componi` scrive sempre la stessa forma: due schede uguali danno lo stesso testo, ed è così che si
+decide se c'è qualcosa da inviare (`sporco`). Sono ammessi solo indirizzi http e https; nome utente e parola d'ordine si tolgono.
+
+**Giro** (`sincronizzaLink` in `app.js`, `allinea` in `raccolta.js`): si riceve prima di inviare. Per ogni scheda si tiene `base`, i
+campi dell'ultima versione vista nel repository: una scheda cambiata qui e altrove si fonde campo per campo (`L.fondi`); una
+eliminata altrove ma cambiata qui si ricrea. Poi si fondono i doppioni (`L.chiaveUrl`): resta la scheda più vecchia. Tutto sale in un
+commit solo. I file senza indirizzo si ricordano per impronta e non si toccano. `aperto` (quando hai aperto il link da questo
+dispositivo) resta locale.
+
+**Comando Rapido.** Una `PUT /repos/…/contents/link/<data>.md` con la scheda in Base64. I pezzi da copiare li dà `BiaRaccolta.pezzi()`;
+la chiave non compare mai nella guida né nel codice.
+
+**Privacy.** Nessuna richiesta verso i siti segnati (lo verifica il collaudo 16); la CSP non è cambiata.
+
 ## Collaudo
 
+**Link** — apri `tests/test-link.html` (oppure `node tests/test-link.js`): 39 prove (schede, indirizzi, doppioni, fusioni, tag, ricerca).
 **Motore** — apri `tests/test.html`: 53 prove. **Lettore del diario** — apri `tests/test-diario.html`
 (oppure `node tests/test-diario.js`): 88 prove (CSV con virgole e apici raddoppiati, giorno in corso escluso, giorni sospesi
 fuori da medie e conteggi, deficit, tendenza del peso, valori fissi, cartella e ripiego sul vecchio file).
@@ -453,6 +490,9 @@ scrittore di archivi zip.
   file; H) cartella ricordata con un riferimento finto (si rileggono solo i file cambiati); I) GitHub con due
   dispositivi — invio file per file, file dei giorni scaricati al bisogno, modifica da fuori.
 
+- `prova16.mjs` (48 verifiche): i link (1.11) — A) raccolta e indirizzi rifiutati; B) tag, ricerca, filtri; C) cernita e annullamento;
+  D) repository, file scritti dal Comando Rapido, doppioni, file estranei; E) due dispositivi, modifiche senza rete, eliminazione e
+  ripensamento; F) guida e impostazioni.
 - `prova15.mjs` (20 verifiche): i giorni «sospesi» (1.10.2), con dati inventati — A) nessuna incongruenza, kcal e macronutrienti
   vuoti, medie e conteggi invariati, pesate che valgono; B) grafico (colonna tratteggiata e legenda), riga della fonte,
   sintesi, tabella; C) calendario e dettaglio del giorno (timbro, spiegazione, pasti «non registrato»); D) pulsante nella

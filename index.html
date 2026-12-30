@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="BiaWrite">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="diario.css">
+<link rel="stylesheet" href="raccolta.css">
 <script src="tema.js"></script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -482,7 +483,7 @@ a.tasto { text-decoration: none; color: inherit; }
   </header>
 
   <main id="bacheca" aria-label="Bacheca delle note">
-    <section id="plancia" aria-label="Plancia: data, meteo, diario" hidden></section>
+    <section id="plancia" aria-label="Plancia: data, meteo, diario, link" hidden></section>
     <div id="note"></div>
     <p id="vuoto" hidden></p>
   </main>
@@ -519,6 +520,8 @@ a.tasto { text-decoration: none; color: inherit; }
   </main>
 
   <main id="diario" aria-label="Diario alimentare"></main>
+
+  <main id="link" aria-label="Link"></main>
 
   <button id="nuova" aria-label="Nuova nota"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nuova nota</button>
 </div>
@@ -569,6 +572,8 @@ a.tasto { text-decoration: none; color: inherit; }
 <script src="meteo.js"></script>
 <script src="diario.js"></script>
 <script src="cruscotto.js"></script>
+<script src="link.js"></script>
+<script src="raccolta.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

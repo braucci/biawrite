@@ -1,7 +1,7 @@
 {
   "name": "BiaWrite",
   "short_name": "BiaWrite",
-  "description": "Appunti e articoli in Markdown, conservati in una cartella del proprio Google Drive.",
+  "description": "Appunti e articoli in Markdown, conservati in un proprio repository privato di GitHub.",
   "lang": "it",
   "start_url": "./",
   "scope": "./",

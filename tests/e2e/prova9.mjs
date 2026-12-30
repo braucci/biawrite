@@ -38,7 +38,7 @@ const lum = c => { const m = c.match(/[\d.]+/g).map(Number); return (0.2126 * m[
 console.log('A. La plancia');
 const oggi = new Date();
 const a = await p.evaluate(() => { const e = document.querySelector('#plancia'); return { vis: !e.hidden && e.getBoundingClientRect().height > 40, data: e.querySelector('.pl-data').innerText.replace(/\s+/g, ' '), pezzi: [...e.children].map(x => x.className), sopra: e.getBoundingClientRect().bottom <= document.querySelector('#note').getBoundingClientRect().top + 1 }; });
-verifica(a.vis && a.sopra && JSON.stringify(a.pezzi) === JSON.stringify(['pl-data', 'pl-meteo', 'pl-diario']), 'in testa alla bacheca: data, meteo, diario', a);
+verifica(a.vis && a.sopra && JSON.stringify(a.pezzi) === JSON.stringify(['pl-data', 'pl-meteo', 'pl-diario', 'pl-link']), 'in testa alla bacheca: data, meteo, diario, link', a);
 verifica(a.data.includes(String(oggi.getDate())) && a.data.includes(oggi.toLocaleDateString('it-IT', { weekday: 'long' })) && a.data.includes(oggi.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })) && a.data.includes('8 note · 1 fissata'), 'la data di oggi e il conto delle note', a.data);
 await p.click('.cartella:not(.speciale) >> nth=0'); await finche(async () => (await luogo()) !== '', 3000);
 verifica(await p.evaluate(() => document.querySelector('#plancia').hidden), 'dentro una cartella la plancia lascia il posto alle note');

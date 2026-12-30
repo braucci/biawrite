@@ -8,7 +8,7 @@
 (() => {
   'use strict';
 
-  const VERSIONE = '1.10.2';
+  const VERSIONE = '1.11.0';
   const CFG = Object.assign({ repository: 'biawrite-note', cartella: 'note' }, window.BIAWRITE_CONFIG || {});
   const COLORI = ['giallo', 'arancio', 'rosa', 'lilla', 'azzurro', 'verde', 'carta', 'grigio'];
   const NOMI_COLORI = { giallo: 'Giallo', arancio: 'Arancio', rosa: 'Rosa', lilla: 'Lilla', azzurro: 'Azzurro', verde: 'Verde', carta: 'Bianco', grigio: 'Grigio' };
@@ -19,6 +19,8 @@
   const Meteo = window.BiaMeteo || null;                         // modulo «meteo» della plancia (facoltativo)
   const Cru = window.BiaCruscotto || null;                       // modulo «diario alimentare» (facoltativo)
   const CARTELLA_DIARIO = String(CFG.diario || 'diario');
+  const Rac = window.BiaRaccolta || null;                        // modulo «link», i segnalibri (facoltativo)
+  const CARTELLA_LINK = String(CFG.link || 'link');
   const { esc, escA } = Core;
   const $ = (s, r) => (r || document).querySelector(s);
   const app = $('#app'), elNote = $('#note'), elVuoto = $('#vuoto'), elCerca = $('#cerca'), elStato = $('#stato');
@@ -147,8 +149,10 @@
   const copiaDiario = () => S.copiaDiario !== 'no';               // la copia del diario nel repository privato (mai il file d'origine)
   const diarioDaInviare = () => !!Cru && copiaDiario() && Cru.stato().sporco;
   const conDiario = () => !!Cru && S.diario !== 'no';
-  const inSospeso = () => allegatiInAttesa > 0 || diarioDaInviare() || [...note.values()].some(n => (n.deleted && n.path) || daInviare(n));
-  const pendenti = () => { let k = allegatiInAttesa + (diarioDaInviare() ? 1 : 0); for (const n of note.values()) if ((n.deleted && n.path) || daInviare(n)) k++; return k; };
+  const conLink = () => !!Rac && S.link !== 'no';
+  const linkDaInviare = () => (Rac ? Rac.daInviare() : 0);
+  const inSospeso = () => allegatiInAttesa > 0 || diarioDaInviare() || linkDaInviare() > 0 || [...note.values()].some(n => (n.deleted && n.path) || daInviare(n));
+  const pendenti = () => { let k = allegatiInAttesa + (diarioDaInviare() ? 1 : 0) + linkDaInviare(); for (const n of note.values()) if ((n.deleted && n.path) || daInviare(n)) k++; return k; };
 
   function anteprima(n) {
     const c = memo.get(n);
@@ -317,7 +321,8 @@
     el.innerHTML = '<div class="pl-data" data-t="oggi"><span class="g">' + esc(o.toLocaleDateString('it-IT', { weekday: 'long' })) + '</span><b>' + o.getDate() + '</b><span class="m">' + esc(o.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })) + '</span>' +
       '<small>' + quanti(vive.length) + (fissate ? ' · ' + fissate + (fissate === 1 ? ' fissata' : ' fissate') : '') + '</small></div>' +
       (Meteo ? '<div class="pl-meteo" data-t="meteo">' + Meteo.html(S.meteo || null, meteoEsito, meteoErrore) + '</div>' : '') +
-      (conDiario() ? Cru.pulsanteHtml() : '');
+      (conDiario() ? Cru.pulsanteHtml() : '') + (conLink() ? Rac.pulsanteHtml() : '');
+    el.dataset.moduli = (conDiario() ? 1 : 0) + (conLink() ? 1 : 0);
   }
   async function aggiornaMeteo(forza) {
     if (!Meteo) return;
@@ -330,6 +335,7 @@
   }
   $('#plancia').addEventListener('click', e => {
     if (e.target.closest('.pl-diario')) { apriDiario(); return; }
+    if (e.target.closest('.pl-link')) { apriLink(); return; }
     const a = e.target.closest('[data-a]');
     if (!a) return;
     if (a.dataset.a === 'meteo-luogo') pannello().then(() => { const c = $('#meteo-cerca'); if (c) { c.scrollIntoView({ block: 'center' }); c.focus(); } });
@@ -364,6 +370,21 @@
     disegna({ anima: true });
     $('#bacheca').scrollTop = scrollRadice;
   }
+  /* I link: la schermata dei segnalibri (raccolta.js). */
+  function mostraLink() {
+    if (!Rac) return;
+    app.dataset.vista = 'link'; app.dataset.cartella = '';
+    $('#luogo').textContent = 'Link';
+    Rac.apri($('#link'));
+  }
+  function apriLink() { scrollRadice = $('#bacheca').scrollTop; history.pushState({ link: true }, ''); mostraLink(); }
+  function lasciaLink() {
+    chiudiMenu(); Rac.chiudi();
+    app.dataset.vista = 'bacheca';
+    disegna({ anima: true });
+    $('#bacheca').scrollTop = scrollRadice;
+  }
+  const inModulo = () => vista() === 'diario' || vista() === 'link';          // una schermata che non è né bacheca né nota
   function vaiACartella(m, sostituisci) {
     if (!perMesi() || m === cartellaAperta) return;
     if (!cartellaAperta) scrollRadice = $('#bacheca').scrollTop;
@@ -525,8 +546,10 @@
   $('#indietro').addEventListener('click', () => history.back());
   window.addEventListener('popstate', e => {
     if (aperta) { chiudi(); return; }
+    if (vista() === 'link' && !(e.state && e.state.link)) lasciaLink();
+    if (vista() === 'diario' && !(e.state && e.state.diario)) lasciaDiario();
     if (e.state && e.state.diario) { mostraDiario(); return; }
-    if (vista() === 'diario') lasciaDiario();
+    if (e.state && e.state.link && Rac) { mostraLink(); return; }
     const c = (e.state && e.state.cartella) || null;
     if (c !== cartellaAperta) {
       cartellaAperta = c; limite = PASSO;
@@ -865,7 +888,7 @@
   let chiave = '';            // chiave d'accesso in chiaro: solo in memoria
   let verificato = false;     // in questa sessione si è già controllato che il repository sia privato
   function preparaArchivio() {
-    arch = collegato() && S.repo ? Arch.crea({ repo: S.repo, chiave: () => chiave, cartella: CFG.cartella, ramo: S.ramo, altre: [CARTELLA_DIARIO] }) : null;
+    arch = collegato() && S.repo ? Arch.crea({ repo: S.repo, chiave: () => chiave, cartella: CFG.cartella, ramo: S.ramo, altre: [CARTELLA_DIARIO, CARTELLA_LINK] }) : null;
     verificato = false;
   }
 
@@ -1074,6 +1097,17 @@
     return null;
   }
 
+  /* I link: un file per ciascuno nella cartella link/ del repository privato. Li scrive questa app e li può scrivere un
+   * Comando Rapido (con l'API dei contenuti di GitHub): perciò qui si riceve prima di inviare, a ogni giro. */
+  async function sincronizzaLink(ist) {
+    if (!Rac) return null;
+    const m = await Rac.allinea(ist.altri || new Map(), sha => arch.leggi(sha));
+    if (!m) return null;
+    const nuova = await arch.scrivi(ist, m.modifiche, ist.indice, m.messaggio);
+    await Rac.inviati(m.lotto);
+    return nuova;
+  }
+
   async function giro() {
     if (!verificato) {
       const info = await arch.verifica();
@@ -1089,6 +1123,8 @@
       try {
         const rd = await sincronizzaDiario(ist);
         if (rd) { ultimaIst = rd; continue; }
+        const rl = await sincronizzaLink(ist);
+        if (rl) { ultimaIst = rl; continue; }
         const ra = await inviaAllegati(ist);                                   // prima le immagini, poi le note che le citano
         if (ra) { ultimaIst = ra.nuovo; continue; }
         const r = await invia(ist);
@@ -1292,6 +1328,7 @@
   async function azzera() {
     await DB.svuota(); note.clear(); aperta = null; chiave = ''; maestra = null;
     if (Cru) await Cru.svuota();
+    if (Rac) await Rac.svuota();
     try { localStorage.removeItem(K_BOZZA); } catch (e) { /* niente */ }
     S = {}; salvaS();
     location.reload();
@@ -1332,11 +1369,12 @@
     if (/Linux/.test(u)) return 'Linux';
     return 'browser';
   }
-  function linkChiave() {
+  function linkChiave(chi) {
     const d = new Date();
-    const nome = 'BiaWrite ' + dispositivo() + ' ' + due(d.getDate()) + '-' + due(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + due(d.getHours()) + '.' + due(d.getMinutes());
+    chi = chi || dispositivo();
+    const nome = 'BiaWrite ' + chi + ' ' + due(d.getDate()) + '-' + due(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + due(d.getHours()) + '.' + due(d.getMinutes());
     return 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent(nome.slice(0, 40)) +
-      '&description=' + encodeURIComponent('Accesso di BiaWrite al repository delle note, da ' + dispositivo() + '.') +
+      '&description=' + encodeURIComponent('Accesso di BiaWrite al repository delle note, da ' + chi + '.') +
       '&expires_in=none&contents=write';
   }
   const linkRepo = () => 'https://github.com/new?name=' + encodeURIComponent((CFG.repository || 'biawrite-note').split('/').pop()) +
@@ -1656,6 +1694,7 @@
       (Cru ? '<div class="fila"><select class="campo" id="mostra-diario" aria-label="Diario alimentare"><option value="si">Pulsante «Diario alimentare» sulla plancia</option><option value="no">Senza il diario alimentare</option></select></div>' +
         '<div class="fila"><select class="campo" id="copia-diario" aria-label="Copia del diario"><option value="si">Diario: copia nel repository privato, per gli altri dispositivi</option><option value="no">Diario: solo su questo dispositivo, nessuna copia</option></select></div>' +
         '<p class="nota-bene">I file del diario sono sempre e solo letti: BiaWrite non li può modificare.</p>' : '') +
+      (Rac ? '<div class="fila"><select class="campo" id="mostra-link" aria-label="Link"><option value="si">Pulsante «Link» sulla plancia</option><option value="no">Senza i link</option></select></div>' : '') +
       (Meteo ? '<h3>Meteo</h3>' +
         '<div class="fila"><input class="campo" id="meteo-cerca" type="search" placeholder="Località, per esempio Napoli" aria-label="Località per il meteo" autocomplete="off"><button class="tasto bordo" id="meteo-trova">Cerca</button></div>' +
         '<div id="meteo-esiti" class="esiti" aria-live="polite"></div>' +
@@ -1702,6 +1741,7 @@
     $('#ordine', c).onchange = e => { S.bacheca = e.target.value; salvaS(); cartellaAperta = null; history.replaceState({ bacheca: true }, ''); limite = PASSO; disegna({ anima: true }); };
     if (Cru) { $('#copia-diario', c).value = copiaDiario() ? 'si' : 'no'; $('#copia-diario', c).onchange = e => { S.copiaDiario = e.target.value; salvaS(); aggiornaStato(); if (copiaDiario() && collegato()) sync(); }; }
     if (Cru) { $('#mostra-diario', c).value = S.diario === 'no' ? 'no' : 'si'; $('#mostra-diario', c).onchange = e => { S.diario = e.target.value; salvaS(); disegna(); }; }
+    if (Rac) { $('#mostra-link', c).value = S.link === 'no' ? 'no' : 'si'; $('#mostra-link', c).onchange = e => { S.link = e.target.value; salvaS(); disegna(); }; }
     $('#fisso', c).value = S.fisso || 'txt';
     $('#fisso', c).onchange = e => { S.fisso = e.target.value; salvaS(); disegna(); };
     $('#spazio', c).value = S.spazio || 'stretto';
@@ -1741,6 +1781,7 @@
     disegna();
     aggiornaMeteo();
     if (history.state && history.state.diario && conDiario()) mostraDiario();
+    else if (history.state && history.state.link && conLink()) mostraLink();
     aggiornaStato();
     if (collegato()) sync();
   }
@@ -1760,7 +1801,7 @@
     if (e.key === 'Escape') {
       if (!menu.hidden) { chiudiMenu(); return; }
       if (document.querySelector('dialog[open]')) return;
-      if (aperta || vista() === 'diario') history.back();
+      if (aperta || inModulo()) history.back();
     }
   });
 
@@ -1835,10 +1876,12 @@
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
     const st = history.state;                                                   // ricaricando dentro una cartella, vi si resta
-    const nelDiario = !!(st && st.diario && Cru);
+    const nelDiario = !!(st && ((st.diario && Cru) || (st.link && Rac)));
     if (st && st.cartella && perMesi()) cartellaAperta = st.cartella; else if (!nelDiario) history.replaceState({ bacheca: true }, '');
     // il diario si carica intanto che si leggono le note: l'avvio non aspetta un'operazione in più
     const prontoDiario = Cru ? Cru.avvia({ avviso, sha: Arch.shaBlob, scarica: async (percorso, sha) => (arch && collegato() ? arch.leggi(sha) : null), alCambio: c => { if (c.daInviare) { aggiornaStato(); sync(); } else if (vista() === 'bacheca' && menu.hidden) disegna(); } }).catch(() => {}) : null;
+    const prontiLink = Rac ? Rac.avvia({ avviso, chiedi, sha: Arch.shaBlob, cartella: CARTELLA_LINK, repo: () => (collegato() ? S.repo : ''), linkChiave: () => linkChiave('Comando Rapido'),
+      menu: (ancora, elenco) => apriMenu(ancora, m => elenco.forEach(x => voce(m, ...x))), alCambio: () => { aggiornaStato(); programmaSync(); } }).catch(() => {}) : null;
     let tutte = [];
     try { tutte = (await DB.tutte()) || []; } catch (e) { console.warn('archivio', e); }
     tutte.forEach(n => {
@@ -1865,6 +1908,8 @@
     } catch (e) { /* bozza illeggibile */ }
     try { allegatiInAttesa = ((await DB.tutte('allegati')) || []).filter(x => !x.inviato).length; } catch (e) { allegatiInAttesa = 0; }
     await prontoDiario;
+    await prontiLink;
+    if (Rac) Rac.lega($('#link'));
     if (!S.lock) chiave = S.token || '';
     preparaArchivio();
     carta.dataset.spazio = S.spazio || 'stretto';
@@ -1882,10 +1927,11 @@
     if (!libero()) return false;
     if (nome === 'impostazioni') { if (!document.querySelector('dialog[open]')) pannello(); return true; }
     if (nome === 'sincronizza') { if (aperta) conferma(); if (collegato()) { sync(); avviso('Sincronizzo con GitHub…', 1600); } else avviso('Questo dispositivo non è collegato a GitHub.'); return true; }
-    if (nome === 'nuova') { if (vista() === 'diario') history.back(); if (aperta) chiudi(); setTimeout(nuovaNota, aperta || vista() !== 'bacheca' ? 260 : 0); return true; }
-    if (nome === 'cerca') { if (vista() !== 'bacheca') { if (aperta || vista() === 'diario') history.back(); setTimeout(() => elCerca.focus(), 300); } else elCerca.focus(); return true; }
-    if (nome === 'diario') { if (!conDiario()) return false; if (aperta) { chiudi(); setTimeout(apriDiario, 300); } else if (vista() !== 'diario') apriDiario(); return true; }
-    if (nome === 'bacheca') { if (aperta || vista() === 'diario') history.back(); return true; }
+    if (nome === 'nuova') { if (inModulo()) history.back(); if (aperta) chiudi(); setTimeout(nuovaNota, aperta || vista() !== 'bacheca' ? 260 : 0); return true; }
+    if (nome === 'cerca') { if (vista() !== 'bacheca') { if (aperta || inModulo()) history.back(); setTimeout(() => elCerca.focus(), 300); } else elCerca.focus(); return true; }
+    if (nome === 'diario') { if (!conDiario()) return false; if (aperta) { chiudi(); setTimeout(apriDiario, 300); } else if (vista() === 'link') { history.back(); setTimeout(apriDiario, 300); } else if (vista() !== 'diario') apriDiario(); return true; }
+    if (nome === 'link') { if (!conLink()) return false; if (aperta) { chiudi(); setTimeout(apriLink, 300); } else if (vista() !== 'link') { if (vista() === 'diario') { history.back(); setTimeout(apriLink, 300); } else apriLink(); } return true; }
+    if (nome === 'bacheca') { if (aperta || inModulo()) history.back(); return true; }
     return false;
   }
   /* Salva subito la nota aperta sul dispositivo (per chi chiude la pagina dall'esterno, come l'app per Mac). */

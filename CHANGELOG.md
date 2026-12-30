@@ -1,5 +1,31 @@
 # Registro delle modifiche
 
+## 1.11.0 — 30 dicembre 2026
+
+I **link**: un solo posto per le pagine trovate navigando, da guardare, da studiare o da conservare.
+
+- **Tre cassetti e i tag.** Il tag dice di che cosa parla una pagina, il cassetto che cosa farne. Pulsante «Link» sulla plancia, con
+  quanti link aspettano; schermata con le tre linguette, filtri per tag, ricerca in tutti i cassetti (titolo, indirizzo, tag, appunto;
+  accenti indifferenti), filtro «senza tag».
+- **Raccolta.** Si incolla un indirizzo (il pulsante «Incolla» legge gli appunti), oppure si salva da Safari con un **Comando Rapido**:
+  scrive un file nel repository privato con l'API di GitHub, senza aprire BiaWrite. La guida è nella schermata, con i pezzi da copiare.
+- **Cernita.** Dopo aver aperto un link in attesa, la sua scheda chiede che cosa farne: conserva, da studiare, elimina. Spostamenti ed
+  eliminazioni si annullano per sette secondi.
+- **Tag proposti**: quelli già usati le cui parole compaiono nel titolo o nell'indirizzo, quelli dati allo stesso sito, il genere del sito
+  (video, codice, articolo…). Il calcolo avviene sul dispositivo: nessun servizio esterno.
+- **Doppioni.** Si tolgono i parametri di tracciamento (`utm_…`, `fbclid`…) e si riconosce la stessa pagina scritta in modi diversi
+  (http o https, «www», barra finale, ordine dei parametri, versioni di YouTube e di Wikipedia per telefono). Se due dispositivi salvano
+  la stessa pagina le schede si fondono, con tutti i tag e gli appunti.
+- **Archivio**: cartella `link/` del repository privato, un file di testo per link, leggibile anche da GitHub. Modifiche fatte su due
+  dispositivi si fondono campo per campo. Un file che non contiene un indirizzo si ignora e non si tocca.
+- BiaWrite **non contatta i siti segnati**: niente icone, anteprime o titoli presi dalla rete. Il titolo arriva dal Comando Rapido, da ciò
+  che si incolla, oppure si ricava dall'indirizzo.
+- Impostazioni: il pulsante «Link» si può togliere. Comando `link` per chi ospita la pagina.
+- `manifest.webmanifest`: la descrizione parlava ancora di Google Drive.
+- Collaudo: `test-link.js` (39 prove) e collaudo 16 nel browser (48 verifiche, GitHub simulato). Restano i due esiti che non dipendono da
+  questa versione: nel collaudo 14 l'orizzonte del grafico del peso (legato alla data odierna), nel collaudo 8 la scelta di un file che
+  l'ambiente di prova non completa.
+
 ## 1.10.2 — 26 dicembre 2026
 
 Il cockpit del diario segnalava come «incongruenze» i giorni con `stato = sospeso`, che invece il formato del

@@ -397,8 +397,8 @@ come testo; le note passano dal motore Markdown e poi dal sanificatore di `core.
 ## Collaudo
 
 **Motore** — apri `tests/test.html`: 53 prove. **Lettore del diario** — apri `tests/test-diario.html`
-(oppure `node tests/test-diario.js`): 80 prove (CSV con virgole e apici raddoppiati, giorno in corso escluso, deficit, tendenza
-del peso, valori fissi, cartella e ripiego sul vecchio file).
+(oppure `node tests/test-diario.js`): 88 prove (CSV con virgole e apici raddoppiati, giorno in corso escluso, giorni sospesi
+fuori da medie e conteggi, deficit, tendenza del peso, valori fissi, cartella e ripiego sul vecchio file).
 
 **Applicazione** — in `tests/e2e/`, con Node e Playwright:
 
@@ -452,6 +452,11 @@ scrittore di archivi zip.
   dettaglio dal `.md`; E) documenti ed elenco dei giorni; F) campo di scelta della cartella; G) ripiego sul vecchio
   file; H) cartella ricordata con un riferimento finto (si rileggono solo i file cambiati); I) GitHub con due
   dispositivi — invio file per file, file dei giorni scaricati al bisogno, modifica da fuori.
+
+- `prova15.mjs` (20 verifiche): i giorni «sospesi» (1.10.2), con dati inventati — A) nessuna incongruenza, kcal e macronutrienti
+  vuoti, medie e conteggi invariati, pesate che valgono; B) grafico (colonna tratteggiata e legenda), riga della fonte,
+  sintesi, tabella; C) calendario e dettaglio del giorno (timbro, spiegazione, pasti «non registrato»); D) pulsante nella
+  bacheca; E) telefono.
 
 - `prova9.mjs` (51 verifiche): l'aspetto nuovo, con un Open-Meteo finto (`meteoFinto` in `lib.mjs`) —
   plancia (contenuto, dove compare); meteo (spento senza località, ricerca, dati mostrati, etichetta

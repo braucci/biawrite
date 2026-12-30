@@ -1,5 +1,29 @@
 # Registro delle modifiche
 
+## 1.10.2 — 26 dicembre 2026
+
+Il cockpit del diario segnalava come «incongruenze» i giorni con `stato = sospeso`, che invece il formato del
+diario prevede: registrazione interrotta su indicazione dell'utente, con kcal e macronutrienti vuoti.
+
+- **«sospeso» è uno stato valido** (`diario.js`). Accanto a `chiuso` e `in_corso`; il messaggio per uno stato davvero
+  sconosciuto elenca ora tutti e tre. Maiuscole e spazi attorno al valore non contano.
+- **Fuori da medie, conteggi e deficit.** Un giorno sospeso non entra nella media delle kcal, nella media a sette giorni,
+  nei giorni entro la soglia, nella serie, nelle medie dei macronutrienti né nel deficit. `indicatori()` aggiunge il
+  campo `sospesi`; `giorni` e la copertura non li contano come registrati.
+- **Le pesate valgono.** Peso, peso a digiuno stimato, vita e collo di un giorno sospeso restano nelle misure, nella
+  tendenza e nell'ultima misura. I pasti già registrati restano visibili.
+- **Se un giorno sospeso ha comunque kcal o macronutrienti**, il lettore lo segnala e li ignora (non li scarta in silenzio).
+- **Vecchio `diario-alimentare.md`:** un titolo con «registrazione sospesa» vale come giorno sospeso, senza totale.
+- **Il cockpit lo mostra senza confonderlo con un dato mancante** (`cruscotto.js`, `diario.css`): nel grafico una colonna
+  vuota tratteggiata con la voce di legenda «registrazione sospesa»; nel calendario il segno «–»; nel dettaglio il timbro
+  «registrazione sospesa», una spiegazione al posto del quadrante delle calorie, i pasti mancanti come «non registrato»;
+  in tabella lo stato «registrazione sospesa». La riga della fonte dice «N giorni registrati (M sospesi)», la sintesi
+  elenca le date sospese, il pulsante nella bacheca conta solo i giorni registrati.
+- Collaudo: otto prove nuove in `test-diario.js` (88 in tutto) e il collaudo 15 nel browser (20 verifiche, dati
+  inventati). Cinque delle otto prove nuove falliscono sulla 1.10.1.
+- Nota: nel collaudo 14 una verifica sull'orizzonte del grafico del peso dipende dalla data odierna (il grafico arriva
+  fino a «oggi» e il diario di prova finisce il 1° dicembre): fallisce uguale sulla 1.10.1, non è legata a questa modifica.
+
 ## 1.10.1 — 1° dicembre 2026
 
 Il grafico del peso, con i dati reali del diario (sei pesate in dodici giorni), era poco leggibile.

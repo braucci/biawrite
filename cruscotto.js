@@ -288,13 +288,16 @@
   /* ------------------------------------------------------------ giudizio di un giorno rispetto alle soglie */
   function giudizio(g) {
     const tdee = g.tdee || modello.rif.tdee;              // il dispendio valido quel giorno
+    if (g.stato === 'sospeso') return { k: 'sospeso', t: 'registrazione sospesa' };   // fuori da medie e conteggi: non è un giorno senza dati
     if (g.kcal == null) return { k: 'vuoto', t: 'senza calorie' };
     if (g.stato === 'in_corso') return g.soglia && g.kcal > g.soglia ? { k: 'oltre', t: 'in corso, già oltre la soglia' } : { k: 'corso', t: 'in corso' };
     if (tdee && g.kcal > tdee) return { k: 'surplus', t: 'oltre il dispendio' };
     if (g.soglia && g.kcal > g.soglia) return { k: 'oltre', t: 'oltre la soglia' };
     return { k: 'ok', t: 'entro la soglia' };
   }
-  const SEGNO = { ok: '●', corso: '○', oltre: '▲', surplus: '▲', vuoto: '·' };
+  const SEGNO = { ok: '●', corso: '○', oltre: '▲', surplus: '▲', vuoto: '·', sospeso: '–' };
+  /** la lettura a voce di un giorno (bersagli del grafico e celle del calendario) */
+  const parlato = g => (g.stato === 'sospeso' ? 'registrazione sospesa' : g.kcal == null ? 'nessun dato' : n0(g.kcal) + ' kcal, ' + giudizio(g).t);
 
   /* ------------------------------------------------------------ le date consultabili */
   // quelle con una riga nel CSV e quelle che hanno soltanto il file del giorno in giorni/
@@ -346,7 +349,9 @@
     // barre
     for (let i = 0; i < n; i++) {
       const d = piu(da, i), g = per.get(d);
-      if (g && g.kcal != null) {
+      if (g && g.stato === 'sospeso') {
+        s += '<rect class="sosp" x="' + (x(i) - bw / 2) + '" y="' + (y(0) - 16) + '" width="' + bw + '" height="14" rx="2"/>';
+      } else if (g && g.kcal != null) {
         const q = giudizio(g), h = Math.max(1, y(0) - y(g.kcal)), rr = Math.min(4, bw / 2, h);
         const x0 = x(i) - bw / 2, y0 = y(g.kcal);
         s += '<path class="ba ' + q.k + '" d="M' + x0 + ' ' + y(0) + ' V' + (y0 + rr) + ' Q' + x0 + ' ' + y0 + ' ' + (x0 + rr) + ' ' + y0 + ' H' + (x0 + bw - rr) + ' Q' + (x0 + bw) + ' ' + y0 + ' ' + (x0 + bw) + ' ' + (y0 + rr) + ' V' + y(0) + ' Z"/>';
@@ -386,7 +391,7 @@
       const d = piu(da, i), g = per.get(d);
       if (!g) continue;
       s += '<rect class="tocco" data-giorno="' + d + '" x="' + (x(i) - slot / 2) + '" y="' + T + '" width="' + slot + '" height="' + (H - T - B + 18) + '" tabindex="0" role="button" aria-label="' +
-        escA(media(d) + ': ' + (g.kcal == null ? 'nessun dato' : n0(g.kcal) + ' kcal, ' + giudizio(g).t)) + '"/>';
+        escA(media(d) + ': ' + parlato(g)) + '"/>';
     }
     return { svg: s + '</svg>', conMedia, da, n };
   }
@@ -536,10 +541,10 @@
       const iso = mese + '-' + String(d).padStart(2, '0'), g = per.get(iso);
       if (g) {
         const q = giudizio(g);
-        s += '<button class="gc ' + q.k + (iso === sel ? ' scelto' : '') + (iso === og ? ' oggi' : '') + '" data-giorno="' + iso + '" aria-pressed="' + (iso === sel) + '" aria-label="' + escA(media(iso) + ': ' + (g.kcal == null ? 'nessun dato' : n0(g.kcal) + ' kcal, ' + q.t)) + '"><b>' + d + '</b><i aria-hidden="true">' + SEGNO[q.k] + '</i><small>' + (g.kcal == null ? '' : n0(g.kcal)) + '</small></button>';
+        s += '<button class="gc ' + q.k + (iso === sel ? ' scelto' : '') + (iso === og ? ' oggi' : '') + '" data-giorno="' + iso + '" aria-pressed="' + (iso === sel) + '" aria-label="' + escA(media(iso) + ': ' + parlato(g)) + '"><b>' + d + '</b><i aria-hidden="true">' + SEGNO[q.k] + '</i><small>' + (g.kcal == null ? '' : n0(g.kcal)) + '</small></button>';
       } else s += '<span class="gc nessuno' + (iso === og ? ' oggi' : '') + '"><b>' + d + '</b></span>';
     }
-    s += '</div><p class="dz-cal-leg"><span><i class="ok">●</i> entro la soglia</span><span><i class="oltre">▲</i> oltre</span><span><i class="corso">○</i> in corso</span></p>';
+    s += '</div><p class="dz-cal-leg"><span><i class="ok">●</i> entro la soglia</span><span><i class="oltre">▲</i> oltre</span><span><i class="corso">○</i> in corso</span>' + (modello.giorni.some(x => x.stato === 'sospeso') ? '<span><i class="sospeso">–</i> sospesa</span>' : '') + '</p>';
     return s;
   }
 
@@ -549,7 +554,7 @@
     if (v.every(x => x[1] == null)) return '';
     const max = Math.max(...v.map(x => x[1] || 0), 1);
     return '<h3>Pasti</h3><div class="dz-pasti-csv">' + v.map(([nome, kc]) => {
-      const nota = kc == null ? (inCorso ? 'non ancora registrato' : 'nessun dato') : kc === 0 ? 'non consumato' : '';
+      const nota = kc == null ? (inCorso ? 'non ancora registrato' : g.stato === 'sospeso' ? 'non registrato' : 'nessun dato') : kc === 0 ? 'non consumato' : '';
       return '<div class="dz-pcsv' + (kc == null ? ' manca' : kc === 0 ? ' zero' : '') + '"><span class="e">' + esc(nome) + '</span><span class="quota" aria-hidden="true"><i style="width:' + (kc ? Math.max(2, kc / max * 100).toFixed(1) : 0) + '%"></i></span>' +
         '<b class="k">' + (kc == null ? '—' : n0(kc)) + ' <small>kcal</small></b>' + (nota ? '<span class="n">' + nota + '</span>' : '') + '</div>';
     }).join('') + '</div>';
@@ -582,15 +587,15 @@
     if (i < 0) return '';
     const g = modello.giorni.find(x => x.data === sel) || null;
     const prima = tutte[i - 1], dopo = tutte[i + 1];
-    const inCorso = !!g && g.stato === 'in_corso';
+    const inCorso = !!g && g.stato === 'in_corso', sosp = !!g && g.stato === 'sospeso';
     let s = '<div class="dz-g-testa"><button class="icona" data-giorno="' + (prima || '') + '" aria-label="Giorno precedente"' + (prima ? '' : ' disabled') + '><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>' +
       '<h2 tabindex="-1">' + esc(maiuscola(lunga(sel))) + '</h2>' +
       '<button class="icona" data-giorno="' + (dopo || '') + '" aria-label="Giorno successivo"' + (dopo ? '' : ' disabled') + '><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>' +
-      '<span class="dz-timbro ' + (!g || inCorso ? 'corso' : 'chiusa') + '">' + (!g ? 'solo il dettaglio' : inCorso ? 'in corso' : 'giornata chiusa') + '</span></div>';
+      '<span class="dz-timbro ' + (!g || inCorso || sosp ? 'corso' : 'chiusa') + '">' + (!g ? 'solo il dettaglio' : inCorso ? 'in corso' : sosp ? 'registrazione sospesa' : 'giornata chiusa') + '</span></div>';
     if (g) {
       const q = giudizio(g), soglia = g.soglia || r.target;
       const diff = soglia != null && g.kcal != null ? soglia - g.kcal : null;
-      s += '<div class="dz-g-alto"><div class="dz-quadrante">' + strumento(g) +
+      s += sosp ? '<div class="dz-sospeso"><p class="dz-esito sospeso"><i aria-hidden="true">–</i> Registrazione sospesa</p><p class="dz-piccolo">Le kcal e i macronutrienti di questo giorno non sono stati registrati: la giornata non entra in medie, conteggi e deficit. Le pesate e le misure del giorno valgono comunque.</p></div>' : '<div class="dz-g-alto"><div class="dz-quadrante">' + strumento(g) +
         '<p class="dz-lettura"><b>' + n0(g.kcal) + '</b> kcal</p>' +
         '<p class="dz-esito ' + q.k + '"><i aria-hidden="true">' + SEGNO[q.k] + '</i> ' + (diff == null ? esc(q.t) : diff >= 0 ? (inCorso ? 'restano ' : 'margine di ') + '<b>' + n0(diff) + '</b> kcal sulla soglia di ' + n0(soglia) : '<b>' + n0(-diff) + '</b> kcal oltre la soglia di ' + n0(soglia)) + '</p></div>' +
         '<div class="dz-g-macro">' + misuratore('Proteine', g.macro.p, r.proteine, 'g', inCorso) + misuratore('Fibra', g.macro.f, r.fibra || [25, 30], 'g', inCorso) + quote(g.macro) +
@@ -639,6 +644,7 @@
     if (o.mediaF != null) { const f = r.fibra || [25, 30]; t.push(tessera('Fibra media', n1(o.mediaF), 'g al giorno', o.mediaF < f[0] ? '▼ sotto i ' + f[0] + '–' + f[1] + ' g di riferimento' : '✓ nel riferimento ' + f[0] + '–' + f[1] + ' g', o.mediaF < f[0] ? 'sotto' : 'ok')); }
     if (o.mediaPassi != null) t.push(tessera('Passi', n0(o.mediaPassi), 'al giorno', 'media dei giorni con il dato'));
     let s = corso + '<div class="dz-tessere">' + t.join('') + '</div>';
+    if (o.sospesi) { const sp = modello.giorni.filter(g => g.stato === 'sospeso').map(g => corta(g.data)); s += '<p class="dz-piccolo">Registrazione sospesa: ' + esc(sp.join(', ')) + '. ' + (o.sospesi === 1 ? 'Il giorno non entra' : 'I giorni non entrano') + ' in medie, conteggi e deficit; le pesate valgono.</p>'; }
     if (o.quote) s += '<div class="dz-riga-quote"><span class="e">Da dove viene l\'energia, in media</span>' + quote({ p: o.mediaP, c: o.mediaC, g: o.mediaG }) + '</div>';
     return s;
   }
@@ -692,9 +698,9 @@
   }
 
   function fonte() {
-    const g = modello.giorni, u = g[g.length - 1];
+    const g = modello.giorni, sosp = g.filter(x => x.stato === 'sospeso').length, reg = g.length - sosp, u = g.slice().reverse().find(x => x.stato !== 'sospeso') || g[g.length - 1];
     const q = st.modificato ? 'cartella del ' + new Date(st.modificato).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace('.', '') : st.origine === 'remoto' ? 'ricevuto da GitHub' : '';
-    return g.length + (g.length === 1 ? ' giorno registrato' : ' giorni registrati') + ', l\'ultimo ' + media(u.data) + (q ? ' · ' + q : '') + (modello.origine === 'md' ? ' · dal vecchio file diario-alimentare.md' : '');
+    return reg + (reg === 1 ? ' giorno registrato' : ' giorni registrati') + (sosp ? ' (' + sosp + (sosp === 1 ? ' sospeso' : ' sospesi') + ')' : '') + ', l\'ultimo ' + media(u.data) + (q ? ' · ' + q : '') + (modello.origine === 'md' ? ' · dal vecchio file diario-alimentare.md' : '');
   }
 
   /** I documenti della cartella (riferimento, settimane, prodotti) e l'elenco dei file dei giorni. Il testo si compone all'apertura. */
@@ -760,7 +766,7 @@
     if (k && k.clientWidth) {
       const g = graficoKcal(Math.max(280, k.clientWidth));
       k.innerHTML = g.svg;
-      $('#dz-leg-kcal', el).innerHTML = '<span><i class="ch ba ok"></i>kcal del giorno</span><span><i class="ch ba corso"></i>giornata in corso</span><span><i class="ch tr oltre">▲</i>oltre la soglia</span>' + (g.conMedia ? '<span><i class="ch li"></i>media su 7 giorni</span>' : '');
+      $('#dz-leg-kcal', el).innerHTML = '<span><i class="ch ba ok"></i>kcal del giorno</span><span><i class="ch ba corso"></i>giornata in corso</span><span><i class="ch tr oltre">▲</i>oltre la soglia</span>' + (modello.giorni.some(x => x.stato === 'sospeso') ? '<span><i class="ch sp"></i>registrazione sospesa</span>' : '') + (g.conMedia ? '<span><i class="ch li"></i>media su 7 giorni</span>' : '');
     }
     const p = $('[data-grafico="peso"]', el);
     if (p && p.clientWidth) p.innerHTML = graficoPeso(Math.max(240, p.clientWidth));
@@ -784,8 +790,12 @@
     if (bersaglio.dataset.giorno) {
       const g = modello.giorni.find(x => x.data === bersaglio.dataset.giorno);
       if (!g) return;
-      agg(n0(g.kcal) + ' kcal', 'v'); agg(maiuscola(fData(g.data, { weekday: 'short', day: 'numeric', month: 'long' })), 'd'); agg(SEGNO[giudizio(g).k] + ' ' + giudizio(g).t, 's');
-      if (g.macro.p != null) agg('proteine ' + n1(g.macro.p) + ' g', 's');
+      const quando = maiuscola(fData(g.data, { weekday: 'short', day: 'numeric', month: 'long' }));
+      if (g.stato === 'sospeso') { agg('sospesa', 'v'); agg(quando, 'd'); agg('registrazione interrotta, fuori dalle medie', 's'); }
+      else {
+        agg(n0(g.kcal) + ' kcal', 'v'); agg(quando, 'd'); agg(SEGNO[giudizio(g).k] + ' ' + giudizio(g).t, 's');
+        if (g.macro.p != null) agg('proteine ' + n1(g.macro.p) + ' g', 's');
+      }
     } else if (bersaglio.dataset.peso) {
       const m = modello.misure.find(x => x.data === bersaglio.dataset.peso);
       if (!m) return;
@@ -860,8 +870,8 @@
   function pulsanteHtml() {
     let riga = 'scegli la cartella del diario', etichetta = 'tocca per caricare il diario', graf = '';
     if (modello) {
-      const gg = modello.giorni, u = gg[gg.length - 1], ult = gg.slice(-12), soglia = u.soglia || modello.rif.target;
-      etichetta = gg.length + (gg.length === 1 ? ' giorno' : ' giorni') + ' · ' + corta(u.data);
+      const gg = modello.giorni, reg = gg.filter(g => g.stato !== 'sospeso'), u = reg.length ? reg[reg.length - 1] : gg[gg.length - 1], ult = gg.slice(-12), soglia = u.soglia || modello.rif.target;
+      etichetta = reg.length + (reg.length === 1 ? ' giorno' : ' giorni') + ' · ' + corta(u.data);
       riga = corta(u.data) + ' · ' + n0(u.kcal) + (soglia ? ' di ' + n0(soglia) : '') + ' kcal';
       const max = Math.max(...ult.map(g => g.kcal || 0), soglia || 0, 1) * 1.08;
       graf = '<svg class="pl-graf" viewBox="0 0 ' + (ult.length * 7 + 1) + ' 30" aria-hidden="true">' + (soglia ? '<line x1="0" x2="' + (ult.length * 7 + 1) + '" y1="' + (30 - soglia / max * 28).toFixed(1) + '" y2="' + (30 - soglia / max * 28).toFixed(1) + '"/>' : '') +

@@ -159,7 +159,7 @@
     const g = { data: d.iso, titolo: pulito(t.slice(d.fine).replace(/^\s*\([^)]*\)/, '').replace(/^[\s—–:-]+/, '')), stato: null,
       kcal: null, soglia: null, macro: {}, pasti: [], note: '', passi: null, acqua: null, peso: null, vita: null, collo: null };
     const etichetta = d.iso.slice(8) + '/' + d.iso.slice(5, 7);
-    g.stato = /in\s+corso|aperta|parziale|progressivo/i.test(t) ? 'in_corso' : /chius|finale|conclus/i.test(t) ? 'chiuso' : (oggi && d.iso >= oggi ? 'in_corso' : 'chiuso');
+    g.stato = /sospes/i.test(t) ? 'sospeso' : /in\s+corso|aperta|parziale|progressivo/i.test(t) ? 'in_corso' : /chius|finale|conclus/i.test(t) ? 'chiuso' : (oggi && d.iso >= oggi ? 'in_corso' : 'chiuso');
     let m = t.match(new RegExp('(?:≈|~)?\\s*' + N + '\\s*kcal', 'i'));
     if (m) g.kcal = num(m[1]);
     m = t.match(new RegExp('(?:soglia|target|obiettivo)\\s*(?:≈|:)?\\s*' + N, 'i'));
@@ -195,6 +195,7 @@
     if (m) g.acqua = Math.round(num(m[1]) * (/^ml$/i.test(m[2]) ? 1 : /^cl$/i.test(m[2]) ? 10 : 1000));
     for (const l of tutte) misureInRiga(l, g);
     g.note = [intro.join('\n').trim()].concat(note).filter(Boolean).join('\n\n');
+    if (g.stato === 'sospeso') { g.kcal = null; g.macro = {}; }       // registrazione sospesa: nessun totale, fuori da medie e conteggi
     return g;
   }
 
@@ -390,7 +391,9 @@
   function indicatori(m) {
     const r = m.rif, ch = m.giorni.filter(g => g.stato === 'chiuso' && g.kcal != null);
     const con = k => ch.filter(g => g.macro[k] != null).map(g => g.macro[k]);
-    const o = { giorni: m.giorni.length, chiusi: ch.length, primo: m.giorni.length ? m.giorni[0].data : null, ultimo: m.giorni.length ? m.giorni[m.giorni.length - 1].data : null };
+    // i giorni «sospesi» (registrazione interrotta) non sono giorni registrati: restano fuori da medie e conteggi
+    const sospesi = m.giorni.filter(g => g.stato === 'sospeso').length;
+    const o = { giorni: m.giorni.length - sospesi, sospesi, chiusi: ch.length, primo: m.giorni.length ? m.giorni[0].data : null, ultimo: m.giorni.length ? m.giorni[m.giorni.length - 1].data : null };
     o.mediaKcal = media(ch.map(g => g.kcal));
     o.media7 = media(ch.slice(-7).map(g => g.kcal));
     o.sottoSoglia = ch.filter(g => g.soglia && g.kcal <= g.soglia).length;
@@ -401,7 +404,7 @@
     o.mediaDeficit = media(def);
     o.deficitCumulato = def.reduce((s, x) => s + x, 0);
     o.kgTeorici = def.length ? o.deficitCumulato / KCAL_PER_KG : null;
-    o.copertura = o.primo ? m.giorni.length / (giorniTra(o.primo, o.ultimo) + 1) : null;
+    o.copertura = o.primo ? o.giorni / (giorniTra(o.primo, o.ultimo) + 1) : null;
     // quota di energia dai macronutrienti (4, 4 e 9 kcal/g), media dei giorni chiusi
     const quote = ch.filter(g => g.macro.p != null && g.macro.c != null && g.macro.g != null).map(g => {
       const p = g.macro.p * 4, c = g.macro.c * 4, gr = g.macro.g * 9, t = p + c + gr;
@@ -478,6 +481,9 @@
 
   const RE_DECIMALE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
   const CONDIZIONI = ['digiuno', 'dopo_colazione', 'non_standard'];
+  /** Gli stati di un giorno nel CSV. «sospeso»: registrazione interrotta su indicazione dell'utente; kcal e macronutrienti
+   *  restano vuoti e il giorno non entra in medie, conteggi e deficit (le pesate e le misure del giorno valgono comunque). */
+  const STATI = ['chiuso', 'in_corso', 'sospeso'];
   const PASTI = [['colazione', 'colazione_kcal'], ['pranzo', 'pranzo_kcal'], ['spuntini', 'spuntini_kcal'], ['cena', 'cena_kcal']];
   const eti = d => d.slice(8) + '/' + d.slice(5, 7);
 
@@ -503,8 +509,8 @@
         return parseFloat(v);
       };
       let stato = (testoDi('stato') || '').toLowerCase();
-      if (stato !== 'chiuso' && stato !== 'in_corso') {
-        if (stato) avvisi.push(et + ': stato «' + stato.slice(0, 20) + '» sconosciuto (valgono «chiuso» e «in_corso»).');
+      if (!STATI.includes(stato)) {
+        if (stato) avvisi.push(et + ': stato «' + stato.slice(0, 20) + '» sconosciuto (valgono «chiuso», «in_corso» e «sospeso»).');
         stato = oggi && d >= oggi ? 'in_corso' : 'chiuso';
       }
       let cond = testoDi('peso_condizioni');
@@ -516,6 +522,10 @@
         vita: numero('vita_cm'), collo: numero('collo_cm'), passi: numero('passi'), note: testoDi('note'),
       };
       for (const [nome, col] of PASTI) g.pasti[nome] = numero(col);
+      if (stato === 'sospeso' && (g.kcal != null || g.carboidrati != null || g.proteine != null || g.grassi != null || g.fibra != null)) {
+        avvisi.push(et + ': giorno «sospeso» con kcal o macronutrienti compilati: li ignoro, il giorno resta fuori da medie e conteggi.');
+        g.kcal = g.carboidrati = g.proteine = g.grassi = g.fibra = null;
+      }
       // la tendenza del peso: la stima a digiuno, altrimenti la pesata se è fatta a digiuno
       g.pesoTendenza = g.pesoDigiuno != null ? g.pesoDigiuno : g.peso != null && g.pesoCondizioni === 'digiuno' ? g.peso : null;
       g.deficit = stato === 'chiuso' && g.tdee != null && g.kcal != null ? g.tdee - g.kcal : null;

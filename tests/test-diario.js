@@ -181,6 +181,42 @@
   caso('con il CSV, il vecchio file non si guarda nemmeno', () => D.leggiCartella(Object.assign({}, CARTELLA, { 'diario-alimentare.md': TESTA + GIORNO }), '2026-12-01').origine === 'csv');
   caso('cartella senza diario: errore chiaro', () => { try { D.leggiCartella({ 'prodotti.md': '# P' }); return false; } catch (e) { return /giornaliero\.csv/.test(e.message); } });
 
+  /* ---------------------------------------------------------------- giorni «sospesi» (1.10.2): dati inventati */
+  const RIGHE_SOSP = [
+    '2026-12-01,sospeso,,1900,2428,,,,,310,,,,89.4,dopo_colazione,88.8,,,,"Registrazione interrotta"',
+    '2026-12-02,sospeso,,1900,2428,,,,,,,,,90.1,dopo_colazione,89.6,,,,""',
+    '2026-12-03,in_corso,200,1900,2428,30,8,4,3,200,,,,,,,,,,""',
+  ];
+  const CSV_SOSP = CSV.slice(0, 12).concat(RIGHE_SOSP).join('\n') + '\n';
+  const MS = () => D.leggiCartella({ 'giornaliero.csv': CSV_SOSP, 'riferimento.md': RIFERIMENTO }, '2026-12-03');
+  caso('sospeso: stato valido, nessun avviso, kcal e macronutrienti vuoti', () => {
+    const m = MS(), a = G(m, '2026-12-01'), b = G(m, '2026-12-02');
+    return [a.stato === 'sospeso' && b.stato === 'sospeso' && a.kcal === null && a.macro.p === null && a.deficit === null && m.avvisi.length === 0, m.avvisi];
+  });
+  caso('sospeso: restano le pesate, la stima a digiuno e i pasti registrati', () => {
+    const m = MS(), a = G(m, '2026-12-01');
+    return [a.peso === 89.4 && a.pesoCondizioni === 'dopo_colazione' && a.pesoDigiuno === 88.8 && a.pasti.colazione === 310 && a.pasti.pranzo === null &&
+      m.misure.some(x => x.data === '2026-12-02' && x.peso === 90.1 && x.tendenza === 89.6), m.misure.length];
+  });
+  caso('sospeso: fuori da medie, conteggi, serie e deficit; dentro la tendenza del peso', () => {
+    const m = MS(), o = D.indicatori(m), senza = D.indicatori(D.leggiCartella({ 'giornaliero.csv': CSV.slice(0, 12).join('\n') + '\n', 'riferimento.md': RIFERIMENTO }, '2026-12-03'));
+    return [o.sospesi === 2 && o.giorni === 12 && o.chiusi === 11 && o.mediaKcal === senza.mediaKcal && o.mediaDeficit === senza.mediaDeficit && o.deficitCumulato === senza.deficitCumulato &&
+      o.sottoSoglia === senza.sottoSoglia && o.serie === senza.serie && o.mediaP === senza.mediaP && o.inCorso.data === '2026-12-03' &&
+      o.pesoTendenza.data === '2026-12-02' && o.pesoTendenza.valore === 89.6 && o.peso.valore === 90.1, [o.sospesi, o.giorni, o.chiusi]];
+  });
+  caso('sospeso: non entra nelle medie di periodo', () => { const r = D.mediaPeriodo(MS(), 'kcal', '2026-11-30', '2026-12-03'); return [r.giorni === 1 && r.valore === G(MS(), '2026-11-30').kcal, r]; });
+  caso('sospeso con kcal o macronutrienti compilati: avviso, valori ignorati', () => {
+    const t = CSV.slice(0, 12).concat(['2026-12-01,sospeso,900,1900,2428,50,,,,,,,,,,,,,,""']).join('\n') + '\n';
+    const m = D.leggiCartella({ 'giornaliero.csv': t }, '2026-12-03'), g = G(m, '2026-12-01');
+    return [g.stato === 'sospeso' && g.kcal === null && g.macro.c === null && m.avvisi.length >= 1 && m.avvisi.some(a => /sospeso.*ignoro/.test(a)) && D.indicatori(m).chiusi === 11, m.avvisi];
+  });
+  caso('stato sconosciuto: l\'avviso elenca i tre stati validi', () => { const c = D.leggiCsv('data,stato,kcal\n2026-11-20,boh,1\n', '2026-12-01'); return [/«sospeso»/.test(c.avvisi[0]) && /«chiuso»/.test(c.avvisi[0]) && c.giorni[0].stato === 'chiuso', c.avvisi]; });
+  caso('stato in maiuscolo o con spazi: «Sospeso » vale come «sospeso»', () => { const c = D.leggiCsv('data,stato,kcal\n2026-11-20, Sospeso ,\n', '2026-12-01'); return [c.giorni[0].stato === 'sospeso' && c.avvisi.length === 0, c.avvisi]; });
+  caso('vecchio file md: un giorno con titolo «registrazione sospesa» è sospeso, senza totale', () => {
+    const m = D.leggi(TESTA + '### 4 marzo 2026 — REGISTRAZIONE SOSPESA\n' + PASTO('Colazione', '', [['a', '1', '300']]), '2026-03-05'), g = m.giorni[0];
+    return [g.stato === 'sospeso' && g.kcal === null && g.macro.c == null && D.indicatori(m).chiusi === 0 && D.indicatori(m).sospesi === 1, g.stato];
+  });
+
   let ok = 0;
   const righe = [];
   for (const [nome, fn] of casi) {

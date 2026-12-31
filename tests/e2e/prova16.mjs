@@ -1,5 +1,5 @@
 /* Collaudo 16 — i link (1.11.0): raccolta, cassetti, tag, ricerca, doppioni, cernita, annullamento, e la sincronizzazione
- * con il repository privato, compresi i file scritti dal Comando Rapido. Dati inventati, GitHub simulato. */
+ * con il repository privato, compresi i file scritti a mano da GitHub. Dati inventati, GitHub simulato. */
 import { chromium, servi, pausa, finche, verifica, esito, RADICE, AVVIO, piatta, GitHubFinto, dispositivo, collega, attendiOk } from './lib.mjs';
 
 const PORTA = 8792, URL_ = 'http://localhost:' + PORTA + '/';
@@ -35,7 +35,7 @@ await p.goto(URL_); await p.click('#solo-locale');
 await finche(async () => (await vista(p)) === 'bacheca');
 verifica(await p.locator('.pl-link').count() === 1 && /pagine da ritrovare/.test(await p.textContent('.pl-link')), 'il pulsante «Link» è sulla plancia');
 await p.click('.pl-link');
-verifica(await vista(p) === 'link' && await p.textContent('#luogo') === 'Link' && await p.locator('.rl-vuoto [data-a="guida"]').count() === 1, 'si apre la schermata, che vuota spiega come cominciare');
+verifica(await vista(p) === 'link' && await p.textContent('#luogo') === 'Link' && /Copia l'indirizzo dal browser/.test(await p.textContent('.rl-vuoto')) && !/Comando Rapido|Condividi/.test(await p.textContent('#link')), 'si apre la schermata, che vuota spiega come cominciare');
 await nuovo(p, 'https://www.esempio.it/strato-limite-turbolento?utm_source=news&id=3', { tag: 'CFD, turbolenza' });
 let v = await voci(p);
 verifica(v.length === 1 && v[0].url === 'https://www.esempio.it/strato-limite-turbolento?id=3' && v[0].titolo === 'Strato limite turbolento' && v[0].per === 'guardare' && v[0].tag.join() === 'cfd,turbolenza', 'incollato l\'indirizzo: tracce tolte, titolo ricavato, tag puliti', v[0]);
@@ -108,7 +108,7 @@ verifica(await vista(p) === 'editor', 'da qui «Nuova nota» funziona');
 await ctx.close();
 
 console.log('D. Nel repository privato');
-const G = new GitHubFinto(), BUONA = G.chiave('github_pat_sedici'), CR = G.chiave('github_pat_comando');
+const G = new GitHubFinto(), BUONA = G.chiave('github_pat_sedici');
 const A = await dispositivo(br, G, URL_, 'A');
 A.p.on('pageerror', e => errori.push(e.message));
 await collega(A.p, G.repo, BUONA); await attendiOk(A.p);
@@ -122,24 +122,24 @@ const c0 = G.commitFatti;
 await A.p.evaluate(() => BiaWrite.sync()); await attendiOk(A.p);
 verifica(G.commitFatti === c0, 'sincronizzare senza cambiamenti non scrive nulla');
 
-// il Comando Rapido: una chiamata PUT all'API dei contenuti, con la scheda in Base64
-const comando = (nome, testo, chiave = CR) => A.p.evaluate(async ([repo, n, t, k]) => {
+// un file scritto da fuori (dal sito di GitHub, per esempio): BiaWrite lo riconosce
+const daFuori = (nome, testo) => A.p.evaluate(async ([repo, n, t, k]) => {
   const r = await fetch('https://api.github.com/repos/' + repo + '/contents/link/' + n + '.md', { method: 'PUT', headers: { Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Nuovo link', content: btoa(String.fromCharCode(...new TextEncoder().encode(t))) }) });
   return r.status;
-}, [G.repo, nome, testo, chiave]);
-const pezzi = await A.p.evaluate(() => BiaRaccolta.pezzi());
-verifica(pezzi.url === 'https://api.github.com/repos/' + G.repo + '/contents/link/', 'la guida dà l\'indirizzo giusto per questo repository', pezzi.url);
-const dalComando = (t, u, per) => pezzi.scheda.replace('titolo: ', 'titolo: ' + t).replace('url: ', 'url: ' + u).replace('per: ', 'per: ' + per);
-verifica(await comando('2026-12-30-081012', dalComando('Perché l\'ala "vola": appunti', 'https://esempio.it/ala?fbclid=abc', 'Da studiare')) === 201, 'il comando scrive nel repository');
+}, [G.repo, nome, testo, BUONA]);
+// il nome porta la data: qui un minuto avanti, perché dev'essere il salvataggio più recente in qualunque giorno si collaudi
+const nomeTra = min => { const d = new Date(Date.now() + min * 60000), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()); };
+const scheda = (t, u, per) => '---\ntitolo: ' + t + '\nurl: ' + u + '\nper: ' + per + '\n---\n';
+verifica(await daFuori(nomeTra(1), scheda('Perché l\'ala "vola": appunti', 'https://esempio.it/ala?fbclid=abc', 'Da studiare')) === 201, 'un file scritto da fuori arriva nel repository');
 await A.p.evaluate(() => BiaWrite.sync()); await attendiOk(A.p);
 let x = (await voci(A.p)).find(y => /ala/.test(y.url));
 verifica(x && x.titolo === 'Perché l\'ala "vola": appunti' && x.per === 'studiare' && x.url === 'https://esempio.it/ala' && !x.sporco && (await conti(A.p)).join() === '1,1,0', 'e il link compare nel cassetto scelto, con la schermata aperta', x);
-await comando('2026-12-30-090000', dalComando('Profili, di nuovo', 'http://www.esempio.it/profili/?utm_source=q', 'Da conservare'));
+await daFuori(nomeTra(2), scheda('Profili, di nuovo', 'http://www.esempio.it/profili/?utm_source=q', 'Da conservare'));
 await A.p.evaluate(() => BiaWrite.sync()); await attendiOk(A.p); await finche(() => [...G.file().keys()].filter(k => k.startsWith('link/')).length === 2, 5000);
 x = (await voci(A.p)).filter(y => /profili/.test(y.url));
 f = [...G.file()].filter(([k]) => k.startsWith('link/'));
-verifica(x.length === 1 && x[0].per === 'conservare' && x[0].tag.join() === 'profili' && x[0].nota === 'Tabella 2.' && f.length === 2, 'lo stesso indirizzo salvato dal comando si fonde: una scheda, con tag e appunto di prima e la nuova destinazione', { x, f: f.map(y => y[0]) });
-await comando('appunti', 'questo file non contiene indirizzi');
+verifica(x.length === 1 && x[0].per === 'conservare' && x[0].tag.join() === 'profili' && x[0].nota === 'Tabella 2.' && f.length === 2, 'lo stesso indirizzo salvato da fuori si fonde: una scheda, con tag e appunto di prima e la nuova destinazione', { x, f: f.map(y => y[0]) });
+await daFuori('appunti', 'questo file non contiene indirizzi');
 await A.p.evaluate(() => BiaWrite.sync()); await attendiOk(A.p);
 verifica(G.file().get('link/appunti.md') === 'questo file non contiene indirizzi' && (await voci(A.p)).length === 2, 'un file senza indirizzo si ignora e non si tocca');
 
@@ -165,13 +165,8 @@ await B.p.click('.rl-annulla [data-a="annulla"]').catch(() => {}); await pausa(3
 verifica((await voci(A.p)).length === 2, 'e se B ci ripensa quando l\'eliminazione è già salita, il link torna ovunque', (await voci(A.p)).map(y => y.titolo));
 verifica(G.file().get('link/appunti.md') !== undefined, 'il file estraneo è ancora lì');
 
-console.log('F. Guida e impostazioni');
-await A.p.click('.rl-piede [data-a="guida"]'); await A.p.waitForSelector('#finestra[open] .rl-guida');
-const g = await A.p.evaluate(() => ({ t: document.querySelector('.rl-guida').textContent, a: document.querySelector('.rl-guida a').href, copie: [...document.querySelectorAll('.rl-copia')].map(b => b.dataset.copia) }));
-verifica(g.copie.length === 3 && g.copie[2] === pezzi.url && /personal-access-tokens\/new\?name=BiaWrite%20Comando%20Rapido/.test(g.a) && !g.t.includes('github_pat_'), 'la guida ha i pezzi da copiare e il collegamento per la chiave, e la chiave non vi compare', g);
-await A.p.click('.rl-copia >> nth=2'); await pausa(100);
-verifica(await A.p.evaluate(() => navigator.clipboard.readText()) === pezzi.url, 'i pezzi si copiano con un tocco');
-await A.p.click('#finestra button[value="ok"]'); await A.p.click('#indietro'); await pausa(300);
+console.log('F. Impostazioni');
+await A.p.click('#indietro'); await pausa(300);
 await A.p.click('#impostazioni'); await A.p.selectOption('#mostra-link', 'no'); await A.p.click('#pannello [data-a="chiudi"]'); await pausa(100);
 verifica(await A.p.locator('.pl-link').count() === 0 && await A.p.evaluate(() => BiaWrite.comando('link')) === false, 'chi non lo vuole lo toglie dalla plancia');
 

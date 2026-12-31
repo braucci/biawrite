@@ -15,7 +15,7 @@
  *
  *     Un appunto facoltativo.
  *
- * Il lettore è di manica larga, perché questi file li scrive anche un Comando Rapido: basta che nel testo ci sia un
+ * Il lettore è di manica larga, perché un file si può scrivere anche a mano, da GitHub: basta che nel testo ci sia un
  * indirizzo. Un file per link: due dispositivi che salvano nello stesso momento non si pestano i piedi.
  * © B. Raucci — licenza MIT
  */

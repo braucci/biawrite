@@ -11,16 +11,16 @@
   const s = (url, titolo, tag, o) => Object.assign({ id: url, url, titolo, per: 'guardare', tag: tag || [], nota: '', salvato: T0 }, o);
 
   /* ---- la scheda */
-  const COMANDO = '---\ntitolo: Strato limite: una guida\nurl: https://esempio.it/strato-limite?utm_source=x\nper: Da studiare\nsalvato: 2026-12-30T08:10:00+01:00\n---\n';
-  caso('scheda scritta dal Comando Rapido: titolo con i due punti, destinazione dal nome del menu, ora con il fuso', () => {
-    const r = L.leggi(COMANDO, 'link/2026-12-30-081000.md');
+  const A_MANO = '---\ntitolo: Strato limite: una guida\nurl: https://esempio.it/strato-limite?utm_source=x\nper: Da studiare\nsalvato: 2026-12-30T08:10:00+01:00\n---\n';
+  caso('scheda scritta a mano: titolo con i due punti, destinazione a parole, ora con il fuso', () => {
+    const r = L.leggi(A_MANO, 'link/2026-12-30-081000.md');
     return [uguale(r, { url: 'https://esempio.it/strato-limite', titolo: 'Strato limite: una guida', per: 'studiare', tag: [], nota: '', salvato: T0 }), r];
   });
   caso('comporre e rileggere non cambia nulla (titolo con apici, due punti e accenti; appunto su più righe)', () => {
     const r = { url: 'https://esempio.it/a?b=1', titolo: 'Perché "vola": l\'ala #1', per: 'conservare', tag: ['aerodinamica', 'costruzioni aeronautiche'], nota: 'Prima riga.\n\n- un punto\n--- non è un recinto', salvato: T0 };
     return [uguale(L.leggi(L.componi(r)), r), L.componi(r)];
   });
-  caso('la stessa scheda dà sempre lo stesso testo', () => L.componi(L.leggi(COMANDO)) === L.componi(L.leggi(L.componi(L.leggi(COMANDO)))));
+  caso('la stessa scheda dà sempre lo stesso testo', () => L.componi(L.leggi(A_MANO)) === L.componi(L.leggi(L.componi(L.leggi(A_MANO)))));
   caso('un file con il solo indirizzo basta: titolo dall\'indirizzo, data dal nome del file', () => {
     const r = L.leggi('https://esempio.it/teoria-della-lastra-sottile.html\n', 'link/2026-12-30-081012.md');
     return [r.titolo === 'Teoria della lastra sottile' && r.per === 'guardare' && r.salvato === new Date(2026, 11, 30, 8, 10, 12).getTime(), r];

@@ -69,15 +69,12 @@
 .rl-ancora { display: flex; margin: 12px auto; }
 .rl-vuoto { padding: 34px 24px 38px; text-align: center; color: var(--tenue); font: 1.06rem/1.5 var(--scrittura); }
 .rl-vuoto p { margin: 0 auto 10px; max-width: 26rem; }
-.rl-vuoto .tasto { margin-top: 8px; color: var(--inchiostro); font-family: var(--comandi); }
-.rl-piede { text-align: center; margin: 18px 0 0; font-size: .92rem; }
-.rl-piede .filo { min-height: 44px; }
 
 .rl-annulla { position: fixed; z-index: 12; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); translate: -50% 0; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 18px; border-radius: 24px;
   background: var(--inchiostro); color: var(--foglio); font-size: .92rem; box-shadow: 0 8px 22px -6px rgba(var(--ombra), .55); }
 .rl-annulla button { height: 40px; padding: 0 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
-/* ---- la scheda da compilare e la guida */
+/* ---- la scheda da compilare */
 .rl-modulo { display: grid; gap: 6px; }
 .rl-modulo > label { font-size: .84rem; font-weight: 600; margin-top: 8px; }
 .rl-modulo .campo { font-size: 16px; }
@@ -89,14 +86,6 @@
 .rl-per input:checked + span { background: var(--k); color: #1B2224; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .45); }
 .rl-per input:focus-visible + span { outline: 2px solid var(--blu); outline-offset: 2px; }
 .rl-proposte { padding-top: 4px; }
-.rl-guida { display: grid; gap: 12px; line-height: 1.5; }
-.rl-guida ol { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; }
-.rl-guida code { font: .86em/1.45 var(--fissa); overflow-wrap: anywhere; }
-.rl-manca { color: var(--rosso); }
-.rl-copia { display: block; width: 100%; margin: 6px 0; padding: 9px 78px 9px 12px; position: relative; text-align: left; border-radius: 8px; background: rgba(var(--ombra), .07); }
-.notte .rl-copia { background: rgba(255, 255, 255, .08); }
-.rl-copia code { white-space: pre-wrap; }
-.rl-copia::after { content: "Copia"; position: absolute; right: 12px; top: 50%; translate: 0 -50%; font-weight: 600; font-size: .84rem; color: var(--blu); }
 
 /* ---- la plancia: con due moduli, i pulsanti stanno uno sopra l'altro accanto alla data */
 .pl-link { display: flex; align-items: center; gap: 11px; cursor: pointer; transition: translate .3s var(--molla), background .15s; }
@@ -112,7 +101,7 @@
 }
 
 /* ---- stile «terminale» */
-[data-stile="terminale"] :is(.rl-nuovo .campo, .rl-nuovo .tasto, .rl-foglio, .rl-t, .rl-piu, .rl-cernita button, .rl-altro, .rl-annulla, .rl-per span, .rl-copia) { border-radius: 3px; }
+[data-stile="terminale"] :is(.rl-nuovo .campo, .rl-nuovo .tasto, .rl-foglio, .rl-t, .rl-piu, .rl-cernita button, .rl-altro, .rl-annulla, .rl-per span) { border-radius: 3px; }
 [data-stile="terminale"] .rl-cassetti button { border-radius: 3px 3px 0 0; background: var(--tavolo); box-shadow: inset 0 0 0 1px var(--filo); }
 [data-stile="terminale"] .rl-cassetti button[aria-selected="true"] { background: var(--foglio); box-shadow: inset 0 0 0 1px var(--filo), inset 0 4px 0 var(--blu); }
 [data-stile="terminale"] .rl-foglio { box-shadow: inset 0 0 0 1px var(--filo); }

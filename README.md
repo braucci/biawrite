@@ -32,7 +32,7 @@ Si pubblica su GitHub Pages e parla soltanto con GitHub.
   cockpit — calorie nel tempo, peso, indicatori, calendario e dettaglio di ogni giorno — ricavato dal
   cartella del diario (`giornaliero.csv`, `riferimento.md`, i file dei giorni…), che non viene mai modificata.
 - **Link**: un solo posto per le pagine trovate navigando, in tre cassetti (da guardare, da studiare, conservati), con tag,
-  appunti e ricerca. Si salvano dal menu Condividi con un Comando Rapido, oppure incollando l'indirizzo.
+  appunti e ricerca. Si salvano incollando l'indirizzo.
 - **Blocco del dispositivo** con PIN e, dove il browser lo consente, impronta o volto. Con il blocco
   la chiave di GitHub è conservata cifrata.
 - **Installabile** sulla schermata Home di telefono e tablet; si apre anche senza rete.
@@ -253,14 +253,8 @@ Sulla plancia c'è il pulsante **Link**, che dice quanti ne aspettano. Ogni link
 I **tag** dicono di che cosa parla: BiaWrite propone quelli già usati, e un tocco li aggiunge. La ricerca guarda in tutti i
 cassetti. Una pagina già salvata viene riconosciuta, anche se l'indirizzo è scritto in un altro modo.
 
-### Salvare dal menu Condividi
-
-Su iPhone e iPad una pagina web non può comparire nel menu Condividi: ci pensa un **Comando Rapido**, che scrive il link nel
-repository privato senza aprire BiaWrite. Si prepara una volta, e iCloud lo porta sugli altri dispositivi. La guida, con i pezzi
-da copiare già compilati, è in fondo alla schermata: **Salvare dal menu Condividi**.
-
-Il comando ha bisogno di una **chiave sua**, limitata al repository delle note: così la si può revocare senza toccare gli altri
-dispositivi. Quella chiave può però leggere e modificare anche le note: il comando non va condiviso con nessuno.
+**Salvare un link:** copia l'indirizzo nel browser, apri **Link** e tocca **Incolla**. BiaWrite propone un titolo e i tag; scegli il
+cassetto e salva.
 
 BiaWrite non contatta mai i siti segnati: conserva titolo, indirizzo, tag e appunti, non una copia della pagina.
 

@@ -15,7 +15,7 @@
 | `diario.js` | **diario alimentare, lettore**: dalla cartella (`giornaliero.csv`, `riferimento.md`; ripiego sul vecchio Markdown) al modello (giorni, pasti, macronutrienti, misure) e agli indicatori. Nessuna interfaccia, nessuna dipendenza |
 | `cruscotto.js`, `diario.css` | **diario alimentare, cockpit**: grafici SVG, calendario, giorno, documenti; copia locale dei file, cartella ricordata e sincronizzazione file per file |
 | `link.js` | **link, motore**: scheda di un link, indirizzi ripuliti, doppioni, fusioni, tag proposti, ricerca. Funzioni pure |
-| `raccolta.js`, `raccolta.css` | **link, schermata**: cassetti, cernita, guida al Comando Rapido; copia locale e preparazione di ciò che va e viene dal repository |
+| `raccolta.js`, `raccolta.css` | **link, schermata**: cassetti, cernita; copia locale e preparazione di ciò che va e viene dal repository |
 | `config.js` | nome proposto per il repository delle note e cartella; **nessun segreto** |
 | `sw.js` | service worker: cache dei file dell'app per l'uso senza rete |
 | `manifest.webmanifest`, `icon*` | installazione sulla schermata Home |
@@ -400,8 +400,8 @@ come testo; le note passano dal motore Markdown e poi dal sanificatore di `core.
 
 ## Link (1.11)
 
-**File.** Cartella `link/` del repository privato, un file per link (`AAAA-MM-GG-hhmmss-xxxx.md`), così due dispositivi — o il
-Comando Rapido — che salvano insieme non scrivono mai lo stesso file:
+**File.** Cartella `link/` del repository privato, un file per link (`AAAA-MM-GG-hhmmss-xxxx.md`), così due dispositivi che
+salvano insieme non scrivono mai lo stesso file:
 
 ```
 ---
@@ -424,9 +424,6 @@ campi dell'ultima versione vista nel repository: una scheda cambiata qui e altro
 eliminata altrove ma cambiata qui si ricrea. Poi si fondono i doppioni (`L.chiaveUrl`): resta la scheda più vecchia. Tutto sale in un
 commit solo. I file senza indirizzo si ricordano per impronta e non si toccano. `aperto` (quando hai aperto il link da questo
 dispositivo) resta locale.
-
-**Comando Rapido.** Una `PUT /repos/…/contents/link/<data>.md` con la scheda in Base64. I pezzi da copiare li dà `BiaRaccolta.pezzi()`;
-la chiave non compare mai nella guida né nel codice.
 
 **Privacy.** Nessuna richiesta verso i siti segnati (lo verifica il collaudo 16); la CSP non è cambiata.
 
@@ -490,9 +487,9 @@ scrittore di archivi zip.
   file; H) cartella ricordata con un riferimento finto (si rileggono solo i file cambiati); I) GitHub con due
   dispositivi — invio file per file, file dei giorni scaricati al bisogno, modifica da fuori.
 
-- `prova16.mjs` (48 verifiche): i link (1.11) — A) raccolta e indirizzi rifiutati; B) tag, ricerca, filtri; C) cernita e annullamento;
-  D) repository, file scritti dal Comando Rapido, doppioni, file estranei; E) due dispositivi, modifiche senza rete, eliminazione e
-  ripensamento; F) guida e impostazioni.
+- `prova16.mjs` (45 verifiche): i link (1.11) — A) raccolta e indirizzi rifiutati; B) tag, ricerca, filtri; C) cernita e annullamento;
+  D) repository, file scritti a mano, doppioni, file estranei; E) due dispositivi, modifiche senza rete, eliminazione e
+  ripensamento; F) impostazioni.
 - `prova15.mjs` (20 verifiche): i giorni «sospesi» (1.10.2), con dati inventati — A) nessuna incongruenza, kcal e macronutrienti
   vuoti, medie e conteggi invariati, pesate che valgono; B) grafico (colonna tratteggiata e legenda), riga della fonte,
   sintesi, tabella; C) calendario e dettaglio del giorno (timbro, spiegazione, pasti «non registrato»); D) pulsante nella

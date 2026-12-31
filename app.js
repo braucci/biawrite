@@ -8,7 +8,7 @@
 (() => {
   'use strict';
 
-  const VERSIONE = '1.11.0';
+  const VERSIONE = '1.11.1';
   const CFG = Object.assign({ repository: 'biawrite-note', cartella: 'note' }, window.BIAWRITE_CONFIG || {});
   const COLORI = ['giallo', 'arancio', 'rosa', 'lilla', 'azzurro', 'verde', 'carta', 'grigio'];
   const NOMI_COLORI = { giallo: 'Giallo', arancio: 'Arancio', rosa: 'Rosa', lilla: 'Lilla', azzurro: 'Azzurro', verde: 'Verde', carta: 'Bianco', grigio: 'Grigio' };
@@ -1097,8 +1097,8 @@
     return null;
   }
 
-  /* I link: un file per ciascuno nella cartella link/ del repository privato. Li scrive questa app e li può scrivere un
-   * Comando Rapido (con l'API dei contenuti di GitHub): perciò qui si riceve prima di inviare, a ogni giro. */
+  /* I link: un file per ciascuno nella cartella link/ del repository privato. Prima si riceve, poi si invia: così le
+   * modifiche fatte su un altro dispositivo si fondono con quelle di qui, campo per campo. */
   async function sincronizzaLink(ist) {
     if (!Rac) return null;
     const m = await Rac.allinea(ist.altri || new Map(), sha => arch.leggi(sha));
@@ -1369,9 +1369,8 @@
     if (/Linux/.test(u)) return 'Linux';
     return 'browser';
   }
-  function linkChiave(chi) {
-    const d = new Date();
-    chi = chi || dispositivo();
+  function linkChiave() {
+    const d = new Date(), chi = dispositivo();
     const nome = 'BiaWrite ' + chi + ' ' + due(d.getDate()) + '-' + due(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + due(d.getHours()) + '.' + due(d.getMinutes());
     return 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent(nome.slice(0, 40)) +
       '&description=' + encodeURIComponent('Accesso di BiaWrite al repository delle note, da ' + chi + '.') +
@@ -1880,7 +1879,7 @@
     if (st && st.cartella && perMesi()) cartellaAperta = st.cartella; else if (!nelDiario) history.replaceState({ bacheca: true }, '');
     // il diario si carica intanto che si leggono le note: l'avvio non aspetta un'operazione in più
     const prontoDiario = Cru ? Cru.avvia({ avviso, sha: Arch.shaBlob, scarica: async (percorso, sha) => (arch && collegato() ? arch.leggi(sha) : null), alCambio: c => { if (c.daInviare) { aggiornaStato(); sync(); } else if (vista() === 'bacheca' && menu.hidden) disegna(); } }).catch(() => {}) : null;
-    const prontiLink = Rac ? Rac.avvia({ avviso, chiedi, sha: Arch.shaBlob, cartella: CARTELLA_LINK, repo: () => (collegato() ? S.repo : ''), linkChiave: () => linkChiave('Comando Rapido'),
+    const prontiLink = Rac ? Rac.avvia({ avviso, chiedi, sha: Arch.shaBlob, cartella: CARTELLA_LINK,
       menu: (ancora, elenco) => apriMenu(ancora, m => elenco.forEach(x => voce(m, ...x))), alCambio: () => { aggiornaStato(); programmaSync(); } }).catch(() => {}) : null;
     let tutte = [];
     try { tutte = (await DB.tutte()) || []; } catch (e) { console.warn('archivio', e); }

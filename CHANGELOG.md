@@ -1,5 +1,13 @@
 # Registro delle modifiche
 
+## 1.11.1 — 31 dicembre 2026
+
+I link si salvano **soltanto con copia e incolla**: si copia l'indirizzo nel browser, si apre «Link» e si tocca «Incolla».
+
+- Tolta la guida al Comando Rapido e ogni riferimento al menu Condividi. Con la schermata vuota, una riga dice come si comincia.
+- Nessun cambiamento all'archivio: i link già salvati restano dove sono, e un file scritto a mano nella cartella `link/` viene ancora letto.
+- Collaudo 16: 45 verifiche; una prova usava una data fissa e dal giorno dopo falliva, ora vale in qualunque giorno.
+
 ## 1.11.0 — 30 dicembre 2026
 
 I **link**: un solo posto per le pagine trovate navigando, da guardare, da studiare o da conservare.

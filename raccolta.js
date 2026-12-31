@@ -50,7 +50,7 @@
    * base: i campi di quella versione, per capire chi ha cambiato che cosa;
    * aperto: quando l'hai aperta l'ultima volta da questo dispositivo (non si sincronizza). */
   const voci = new Map();
-  let opz = { cartella: 'link', avviso() {}, alCambio() {}, chiedi: async () => null, menu() {}, sha: async () => null, repo: () => '', linkChiave: () => '' };
+  let opz = { cartella: 'link', avviso() {}, alCambio() {}, chiedi: async () => null, menu() {}, sha: async () => null };
   let el = null, attiva = false, pronto = null;
   let cassetto = 'guardare', q = '', scelti = [], senzaTag = false, limite = PASSO;
   const illeggibili = new Map();                                           // file della cartella senza un indirizzo: percorso → sha
@@ -232,8 +232,7 @@
     el.innerHTML = '<div class="rl">' +
       '<form class="rl-nuovo" novalidate><input class="campo" id="rl-url" type="text" inputmode="url" enterkeyhint="done" placeholder="Incolla un indirizzo" aria-label="Indirizzo da salvare" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="tasto pieno" id="rl-metti">Incolla</button></form>' +
       '<div class="rl-cassetti" role="tablist" aria-label="Dove stanno i link"></div>' +
-      '<section class="rl-foglio" id="rl-foglio" role="tabpanel"><div class="rl-filtri"><input class="campo" id="rl-cerca" type="search" placeholder="Cerca in tutti i link" aria-label="Cerca in tutti i link" autocomplete="off"><div class="rl-tag" role="group" aria-label="Filtra per tag"></div></div><div class="rl-elenco"></div></section>' +
-      '<p class="rl-piede"><button class="filo" data-a="guida">Salvare dal menu Condividi</button></p></div>' +
+      '<section class="rl-foglio" id="rl-foglio" role="tabpanel"><div class="rl-filtri"><input class="campo" id="rl-cerca" type="search" placeholder="Cerca in tutti i link" aria-label="Cerca in tutti i link" autocomplete="off"><div class="rl-tag" role="group" aria-label="Filtra per tag"></div></div><div class="rl-elenco"></div></section></div>' +
       '<div class="rl-annulla" role="status" hidden><span></span><button data-a="annulla">Annulla</button></div>';
     $('#rl-cerca').value = q;
     elenca();
@@ -282,7 +281,7 @@
     lista.innerHTML = html;
   }
   function vuoto(quanti, cerca) {
-    if (!quanti) return '<p>Qui si raccolgono le pagine trovate navigando.</p><p>Incolla un indirizzo qui sopra, oppure prepara una volta il Comando Rapido e salvale da Safari con due tocchi.</p><button class="tasto bordo" data-a="guida">Prepara il Comando Rapido</button>';
+    if (!quanti) return '<p>Qui si raccolgono le pagine trovate navigando.</p><p>Copia l\'indirizzo dal browser, poi tocca «Incolla» qui sopra.</p>';
     if (cerca) return '<p>Nessun link contiene «' + esc(q.trim()) + '».</p>';
     return '<p>' + { guardare: 'Nulla in attesa: hai guardato tutto.', studiare: 'Nessun link da studiare.', conservare: 'Qui arrivano i link che decidi di tenere.' }[cassetto] + '</p>';
   }
@@ -294,33 +293,6 @@
     annulla = fn; $('span', b).textContent = testo; b.hidden = false;
     clearTimeout(timerAnnulla);
     timerAnnulla = setTimeout(() => { b.hidden = true; annulla = null; }, 7000);
-  }
-
-  /* ------------------------------------------------------------ la guida al Comando Rapido */
-  /* I pezzi da incollare nel comando. Si costruiscono dal nome del repository; la chiave non compare mai: la crea e la incolla l'utente. */
-  function pezzi() {
-    const repo = opz.repo() || 'utente/biawrite-note';
-    return { url: 'https://api.github.com/repos/' + repo + '/contents/' + opz.cartella + '/', data: 'yyyy-MM-dd-HHmmss', scheda: '---\ntitolo: \nurl: \nper: \n---' };
-  }
-  function guida() {
-    const p = pezzi(), c = (t, nome) => '<button type="button" class="rl-copia" data-copia="' + escA(t) + '" aria-label="Copia ' + escA(nome) + '"><code>' + esc(t) + '</code></button>';
-    const collegato = !!opz.repo();
-    const attesa = opz.chiedi({ titolo: 'Salvare dal menu Condividi', soloOk: true, ok: 'Chiudi', html: '<div class="rl-guida">' +
-      '<p>Un Comando Rapido prende titolo e indirizzo della pagina, chiede dove metterla e la scrive nel tuo repository privato. Si prepara una volta sola: iCloud lo porta su iPhone, iPad e Mac.</p>' +
-      (collegato ? '' : '<p class="rl-manca">Questo dispositivo non è collegato a GitHub: collegalo prima, così qui sotto compare il nome giusto del repository.</p>') +
-      '<ol><li><b>Crea una chiave dedicata.</b> <a href="' + escA(opz.linkChiave()) + '" target="_blank" rel="noopener">Apri la pagina di GitHub</a>, scegli «Only select repositories», indica solo <b>' + esc((opz.repo() || 'biawrite-note').split('/').pop()) + '</b> e copia la chiave. Può leggere e scrivere anche le note: non condividere il comando con nessuno.</li>' +
-      '<li><b>Nuovo comando</b> «Salva in BiaWrite»; nei dettagli attiva «Mostra nel foglio di condivisione» e lascia solo URL e pagine web di Safari.</li>' +
-      '<li><b>Ottieni nome</b> di «Input comando rapido».</li>' +
-      '<li><b>Ottieni URL dall\'input</b>, da «Input comando rapido».</li>' +
-      '<li><b>Scegli dal menu</b>, con tre voci: Da guardare, Da studiare, Da conservare. Sotto ciascuna metti un\'azione <b>Testo</b> con la stessa scritta.</li>' +
-      '<li><b>Testo</b>: incolla la scheda e completa le righe con le variabili Nome, URL e Risultato menu.' + c(p.scheda, 'la scheda') + '</li>' +
-      '<li><b>Codifica Base64</b> del testo, con interruzioni di riga: nessuna.</li>' +
-      '<li><b>Formatta data</b>, data attuale, formato personalizzato.' + c(p.data, 'il formato della data') + '</li>' +
-      '<li><b>Ottieni contenuti dell\'URL</b>: incolla l\'indirizzo e aggiungi in fondo la data formattata e <code>.md</code>.' + c(p.url, 'l\'indirizzo') +
-        'Metodo <b>PUT</b>. Intestazione <code>Authorization</code>, valore <code>Bearer</code>, uno spazio e la chiave. Corpo JSON con due campi di testo: <code>message</code> (Nuovo link) e <code>content</code> (il risultato di Codifica Base64).</li>' +
-      '<li><b>Mostra risultato</b> dei contenuti dell\'URL, solo per la prima prova: se compare «commit» ha funzionato, se compare «message» dice che cosa non va. Poi sostituiscilo con una notifica.</li></ol></div>' });
-    $('#finestra-corpo').onclick = e => { const b = e.target.closest('[data-copia]'); if (b) copia(b.dataset.copia, 'Copiato: incollalo nel comando.'); };
-    return attesa;
   }
 
   /* ------------------------------------------------------------ eventi (delegati: la schermata si ridisegna) */
@@ -359,7 +331,6 @@
         limite = PASSO; elenca(); return;
       }
       const a = b.dataset.a;
-      if (a === 'guida') { guida(); return; }
       if (a === 'ancora') { limite += PASSO; elenca(); return; }
       if (a === 'annulla') { const f = annulla; annulla = null; clearTimeout(timerAnnulla); $('.rl-annulla', el).hidden = true; if (f) f(); return; }
       const riga = b.closest('.rl-voce'), r = riga && voci.get(riga.dataset.id);
@@ -384,5 +355,5 @@
     return '<button class="pl-link" data-t="link" aria-label="' + escA('Link, ' + riga) + '"><svg class="pl-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4.2L7 20z" stroke-linejoin="round"/></svg><span class="pl-testo"><b>Link</b><small>' + esc(riga) + '</small></span></button>';
   }
 
-  root.BiaRaccolta = { avvia, apri, chiudi, lega, svuota, allinea, inviati, daInviare, aggiungi, pulsanteHtml, guida, pezzi, get voci() { return vive(); } };
+  root.BiaRaccolta = { avvia, apri, chiudi, lega, svuota, allinea, inviati, daInviare, aggiungi, pulsanteHtml, get voci() { return vive(); } };
 })(typeof window !== 'undefined' ? window : globalThis);
